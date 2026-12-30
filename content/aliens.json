@@ -6,5 +6,9 @@
   "walker": { "hp": 6, "w": 14, "h": 14, "speed": 18, "drift": 0, "driftPeriod": 1,
     "fire": { "pattern": "fan", "every": 150, "warn": 30, "count": 3, "spread": 20, "speed": 50 } },
   "carrier": { "hp": 10, "w": 22, "h": 12, "speed": 30, "drift": 0, "driftPeriod": 1,
+    "fire": null },
+  "turret": { "hp": 12, "w": 16, "h": 14, "speed": 0, "drift": 0, "driftPeriod": 1,
+    "fire": { "pattern": "ring", "every": 180, "warn": 30, "count": 8, "spread": 0, "speed": 50 } },
+  "trolley": { "hp": 1, "w": 12, "h": 10, "speed": 70, "drift": 0, "driftPeriod": 1,
     "fire": null }
 }

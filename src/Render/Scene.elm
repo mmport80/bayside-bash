@@ -119,7 +119,7 @@ view sprites fx ui s =
 
 background : Sprites -> GameState -> Float -> ( Float, Float ) -> Renderable
 background sprites s cam ( sx, sy ) =
-    case sprites.street of
+    case Render.Sprites.street s.stageIndex sprites of
         Just tex ->
             texture [] ( sx, sy ) (Texture.sprite { x = 0, y = cam, width = viewW, height = viewH } tex)
 
@@ -233,6 +233,12 @@ alien sprites s at a =
 
                 Carrier ->
                     2
+
+                Turret ->
+                    5
+
+                Trolley ->
+                    6
 
         warning =
             case rules.fire of

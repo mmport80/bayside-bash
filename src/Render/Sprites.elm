@@ -1,4 +1,4 @@
-module Render.Sprites exposing (Sheet(..), Sprites, empty, loaded, sources)
+module Render.Sprites exposing (Sheet(..), Sprites, empty, loaded, sources, street)
 
 {-| The generated sprite sheets in public/sprites (see art/gen/sprites.py). Until a
 sheet has loaded, the scene draws plain shapes instead.
@@ -7,8 +7,10 @@ sheet has loaded, the scene draws plain shapes instead.
                  step, right, right step. Rows: normal, white flash, goo 1 to 4,
                  then knocked out and cheer in row 6.
     aliens.png   24 x 24 cells. Rows: drone, walker, carrier (two frames, warning,
-                 white), poof (four frames), items (bottle, bubble with J, J).
-    street.png   the whole of stage 1, 192 px wide, top of the stage at the top.
+                 white), poof (four frames), items (bottle, bubble with J, J), turret pod,
+                 trolley.
+    street1.png  each stage's backdrop (street1.png, street2.png, ...), 192 px wide,
+                 top of the stage at the top.
     boss.png     64 x 32 cells: engine, carriage, carriage with its doors open;
                  the second row is the same in white.
     home.png     the ending: our parents' house at night, 192 x 400.
@@ -21,12 +23,13 @@ sheet has loaded, the scene draws plain shapes instead.
 -}
 
 import Canvas.Texture as Texture exposing (Texture)
+import Dict exposing (Dict)
 
 
 type alias Sprites =
     { hero : Maybe Texture
     , aliens : Maybe Texture
-    , street : Maybe Texture
+    , streets : Dict Int Texture
     , boss : Maybe Texture
     , home : Maybe Texture
     , room : Maybe Texture
@@ -37,7 +40,7 @@ type alias Sprites =
 type Sheet
     = Hero
     | Aliens
-    | Street
+    | Street Int
     | Boss
     | Home
     | Room
@@ -46,19 +49,19 @@ type Sheet
 
 empty : Sprites
 empty =
-    { hero = Nothing, aliens = Nothing, street = Nothing, boss = Nothing, home = Nothing, room = Nothing, ending = Nothing }
+    { hero = Nothing, aliens = Nothing, streets = Dict.empty, boss = Nothing, home = Nothing, room = Nothing, ending = Nothing }
 
 
-sources : (Sheet -> Maybe Texture -> msg) -> List (Texture.Source msg)
-sources toMsg =
+sources : Int -> (Sheet -> Maybe Texture -> msg) -> List (Texture.Source msg)
+sources stages toMsg =
     [ Texture.loadFromImageUrl "sprites/hero.png" (toMsg Hero)
     , Texture.loadFromImageUrl "sprites/aliens.png" (toMsg Aliens)
-    , Texture.loadFromImageUrl "sprites/street.png" (toMsg Street)
     , Texture.loadFromImageUrl "sprites/boss.png" (toMsg Boss)
     , Texture.loadFromImageUrl "sprites/home.png" (toMsg Home)
     , Texture.loadFromImageUrl "sprites/room.png" (toMsg Room)
     , Texture.loadFromImageUrl "sprites/ending.png" (toMsg EndingSheet)
     ]
+        ++ List.map (\i -> Texture.loadFromImageUrl ("sprites/street" ++ String.fromInt (i + 1) ++ ".png") (toMsg (Street i))) (List.range 0 (stages - 1))
 
 
 loaded : Sheet -> Maybe Texture -> Sprites -> Sprites
@@ -70,8 +73,8 @@ loaded sheet texture sprites =
         Aliens ->
             { sprites | aliens = texture }
 
-        Street ->
-            { sprites | street = texture }
+        Street i ->
+            { sprites | streets = Maybe.map (\t -> Dict.insert i t sprites.streets) texture |> Maybe.withDefault sprites.streets }
 
         Boss ->
             { sprites | boss = texture }
@@ -84,3 +87,10 @@ loaded sheet texture sprites =
 
         EndingSheet ->
             { sprites | ending = texture }
+
+
+{-| The backdrop of stage i, counting from 0.
+-}
+street : Int -> Sprites -> Maybe Texture
+street i sprites =
+    Dict.get i sprites.streets

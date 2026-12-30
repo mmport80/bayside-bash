@@ -457,6 +457,14 @@ keyDown key g =
                             "e" ->
                                 startEnding g
 
+                            "s" ->
+                                case State.nextStage s of
+                                    Just next ->
+                                        noted next.content.stage.name { g | state = next }
+
+                                    Nothing ->
+                                        ( g, Cmd.none )
+
                             _ ->
                                 ( g, Cmd.none )
 
@@ -741,8 +749,15 @@ playFrame dt g =
             { g | state = state, fx = fx, acc = leftover }
     in
     if cleared then
-        startEnding played
-            |> Tuple.mapSecond (\c -> Cmd.batch [ Sound.fromEvents events, c ])
+        case State.nextStage state of
+            Just next ->
+                ( { played | state = next, note = Just ( next.content.stage.name, 180 ) }
+                , Cmd.batch [ Sound.fromEvents events, Sound.music next.hero.hits ]
+                )
+
+            Nothing ->
+                startEnding played
+                    |> Tuple.mapSecond (\c -> Cmd.batch [ Sound.fromEvents events, c ])
 
     else
         ( played, Cmd.batch [ Sound.fromEvents events, buzz ] )
@@ -886,7 +901,7 @@ view model =
                 [ Canvas.toHtmlWith
                     { width = round viewW
                     , height = round viewH
-                    , textures = Sprites.sources SpriteLoaded
+                    , textures = Sprites.sources (List.length g.content.stages) SpriteLoaded
                     }
                     [ style "display" "block"
                     , style "width" (size viewW)

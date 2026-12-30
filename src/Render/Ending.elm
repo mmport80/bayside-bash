@@ -317,7 +317,7 @@ credits content sprites e =
             toFloat (round e.camY)
 
         street =
-            case sprites.street of
+            case Render.Sprites.street 0 sprites of
                 Just tex ->
                     [ texture [] ( 0, 0 ) (Texture.sprite { x = 0, y = cam, width = viewW, height = viewH } tex) ]
 

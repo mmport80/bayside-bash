@@ -14,6 +14,7 @@ module Sim.State exposing
     , Stats
     , gun
     , new
+    , nextStage
     , placedBottles
     , viewH
     , viewW
@@ -61,6 +62,7 @@ type alias GameState =
     , debug : Debug
     , boss : Maybe Boss
     , bossDone : Bool
+    , stageIndex : Int
     }
 
 
@@ -206,7 +208,37 @@ new content seed =
     , debug = { aimHelp = True, stepBack = True, invincible = False }
     , boss = Nothing
     , bossDone = False
+    , stageIndex = 0
     }
+
+
+{-| The next stage, if there is one: he keeps his goo, and the numbers carry on.
+-}
+nextStage : GameState -> Maybe GameState
+nextStage s =
+    List.drop (s.stageIndex + 1) s.content.stages
+        |> List.head
+        |> Maybe.map
+            (\stage ->
+                let
+                    fresh =
+                        new { content | stage = stage } 0
+
+                    content =
+                        s.content
+
+                    h =
+                        fresh.hero
+                in
+                { fresh
+                    | rng = s.rng
+                    , stats = s.stats
+                    , debug = s.debug
+                    , nextId = s.nextId
+                    , stageIndex = s.stageIndex + 1
+                    , hero = { h | hits = s.hero.hits }
+                }
+            )
 
 
 gun : GameState -> Gun

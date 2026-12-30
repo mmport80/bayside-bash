@@ -7,8 +7,10 @@ Drawn at 1x on whole pixels, read by src/Render/Sprites.elm:
                                 flash, goo 1 to 4, then knocked out and cheer.
     public/sprites/aliens.png   24 x 24 cells: drone, walker, carrier rows (two
                                 frames, warning, white), a blank row, then items:
-                                bottle, bubble with J, J.
-    public/sprites/street.png   all of stage 1 (content/stage1.json), 192 px wide.
+                                bottle, bubble with J, J; then the turret pod
+                                and the trolley rows.
+    public/sprites/street1.png  each stage (content/stage1.json, stage2.json, ...), 192 px
+                                wide; stage 2 is tinted for sunset.
     public/sprites/boss.png     the train.
     home.png, room.png and ending.png come from ending.py.
     art/gen/preview.png         the sheets at 4x, to check by eye.
@@ -342,6 +344,44 @@ def carrier(cv, ox, oy, frame):
     bottle(cv, cx - 2, oy + 16, small=True)
 
 
+def turret(cv, ox, oy, frame, warn):
+    """A pod that lands and stays put: a squat dome on stubby legs, eyes all round."""
+    cx = ox + 12
+    for fx in (cx - 7, cx + 6):
+        cv.rect(fx, oy + 17, 2, 4, SILVER[0])
+        cv.rect(fx - 1, oy + 20, 4, 1, SILVER[1])
+    cv.ellipse(cx, oy + 15, 9, 4, SILVER[1])
+    cv.ellipse(cx, oy + 14, 8, 2.5, SILVER[2])
+    cv.ellipse(cx, oy + 11, 6.5, 6, PLUM[1])
+    cv.ellipse(cx - 2, oy + 9, 3, 2.5, PLUM[2])
+    cv.put(cx - 3, oy + 8, PLUM[3])
+    for k, dx in enumerate((-6, -2, 2, 6)):
+        lit = warn or (k + frame) % 2 == 0
+        cv.put(cx + dx, oy + 15, EYE_WARN if lit else SILVER[0])
+    if warn:
+        cv.ellipse(cx, oy + 10, 2.5, 2.5, WHITE)
+        cv.put(cx, oy + 10, INK)
+        cv.put(cx, oy + 5, EYE_WARN)
+    else:
+        cv.rect(cx - 1, oy + 10, 3, 1, WHITE)
+
+
+def trolley(cv, ox, oy, frame):
+    """A shopping trolley from above, rolling: a wire basket and a red handle."""
+    x0, y0 = ox + 6, oy + 7
+    cv.rect(x0, y0, 12, 10, METAL[1])
+    for i in range(x0 + 1, x0 + 11):
+        for j in range(y0 + 1, y0 + 9):
+            cv.put(i, j, METAL[2] if (i + j) % 2 == 0 else SILVER[1])
+    cv.rect(x0, y0, 12, 1, SILVER[3])
+    cv.rect(x0 - 1, y0 + 2, 1, 6, rgb('#c83a2a'))
+    cv.put(x0 - 1, y0 + 1, METAL[0])
+    cv.put(x0 - 1, y0 + 8, METAL[0])
+    for wx in (x0 + 1, x0 + 10):
+        for wy in (y0 - 1, y0 + 10):
+            cv.put(wx + (frame if wy > y0 else 0), wy, INK)
+
+
 def bottle(cv, x, y, small=False):
     if small:
         cv.rect(x + 1, y, 2, 1, WHITE)
@@ -367,7 +407,7 @@ def kid(cv, ox, oy, wave=False):
 
 
 def aliens_sheet():
-    cv = Canvas(24 * 4, 24 * 5)
+    cv = Canvas(24 * 4, 24 * 7)
     for col in range(4):
         ox = col * 24
         drone(cv, ox, 0, col % 2, col == 2)
@@ -391,6 +431,15 @@ def aliens_sheet():
                 cv.put(bx + i, by + j, GOO[2])
             elif d < 10 and cv.get(bx + i, by + j)[3] == 0:
                 cv.put(bx + i, by + j, (166, 242, 60, 60))
+    for col in range(4):
+        ox = col * 24
+        turret(cv, ox, 5 * 24, col % 2, col == 2)
+        trolley(cv, ox, 6 * 24, col % 2)
+        for row in (5, 6):
+            outline(cv, ox, row * 24, 24, 24)
+            if col == 3:
+                for (x, y) in silhouette(cv, ox, row * 24, 24, 24):
+                    cv.put(x, y, WHITE)
     cv.put(bx + 7, by + 5, GOO[3])
     cv.put(bx + 6, by + 6, GOO[3])
     kid(cv, 48 + 7, 4 * 24 + 6, wave=True)
@@ -520,6 +569,29 @@ def street(stage):
                     if j % 4 == 0 or (i + (j // 4) % 2 * 4) % 8 == 0:
                         c = shade(BRICK[0], 1.1)
                     cv.put(i, j, shade(c, 0.85))
+        elif kind == 'carpark':
+            noise_fill(0, y0, W, h, ASPHALT, 0.14)
+            # bay lines across, a painted walkway up the middle
+            for j in range(y0 + 10, y1, 34):
+                for i in list(range(10, 70)) + list(range(122, 182)):
+                    cv.put(i, j, shade(DASH, 0.9))
+                for i in range(10, 70, 15):
+                    cv.rect(i, j, 1, 26, shade(DASH, 0.85))
+                for i in range(122, 182, 15):
+                    cv.rect(i, j, 1, 26, shade(DASH, 0.85))
+            for j in range(y0, y1):
+                if (j // 6) % 2 == 0:
+                    cv.rect(88, j, 16, 2, shade(YELLOW, 0.55))
+            for _ in range(h // 40):
+                cv.rect(rnd.randint(10, 180), rnd.randint(y0, y1 - 3), 3, 2, ASPHALT[0])
+        elif kind == 'plaza':
+            for j in range(y0, y1):
+                for i in range(W):
+                    c = SLAB[1] if ((i // 12) + (j // 12)) % 2 else shade(SLAB[1], 0.94)
+                    if i % 12 == 0 or j % 12 == 0:
+                        c = SLAB[0]
+                    cv.put(i, j, c)
+            cv.rect(0, y1 - 4, W, 4, KERB)
         elif kind == 'platform':
             cv.rect(0, y0, W, h, SLAB[1])
             for j in range(y0, y1):
@@ -541,11 +613,19 @@ def street(stage):
             cv.rect(0, 290, W, 4, KERB)
             cv.rect(0, 296, W, 2, YELLOW)
 
-    # his front path and drive
-    cv.rect(84, 3060, 24, 90, PATH[1])
+    if any(z['kind'] == 'home' for z in stage['zones']):
+        # his front path and drive
+        cv.rect(84, 3060, 24, 90, PATH[1])
 
     for s in stage['solids']:
         draw_solid(cv, s, rnd)
+    tint = stage.get('tint')
+    if tint:
+        px = cv.img.load()
+        for j in range(cv.h):
+            for i in range(cv.w):
+                r, g, b, a = px[i, j]
+                px[i, j] = (min(255, int(r * tint[0])), min(255, int(g * tint[1])), min(255, int(b * tint[2])), a)
     return cv
 
 
@@ -698,6 +778,67 @@ def draw_solid(cv, s, rnd):
         cv.rect(x + 1, y + 1, w - 2, h - 2, GLASS[1])
         cv.rect(x + 2, y + 2, w // 2, 2, GLASS[2])
         outline_rect(cv, x, y, w, h)
+    elif kind == 'wall':
+        cv.rect(x, y, w, h, BRICK[1])
+        for j in range(y, y + h, 4):
+            cv.rect(x, j, w, 1, BRICK[0])
+        cv.rect(x + (w - 1 if x == 0 else 0), y, 1, h, INK)
+        cv.rect(x + (0 if x == 0 else 1), y, w - 1, 1, BRICK[2])
+    elif kind == 'lamp':
+        cv.rect(x, y, w, h, METAL[1])
+        cv.rect(x + 1, y + 1, w - 2, h - 2, rgb('#f8d878'))
+        outline_rect(cv, x, y, w, h)
+    elif kind == 'bay':
+        # a trolley bay: a low roof of rails, solid
+        shadow()
+        box(METAL)
+        for i in range(x + 3, x + w - 2, 4):
+            cv.rect(i, y + 1, 2, h - 2, rgb('#c83a2a') if (i // 4) % 2 else SILVER[2])
+    elif kind == 'church':
+        shadow()
+        # stone walls, a long roof, a spire at the street end
+        cv.rect(x, y, w, h, rgb('#8a8a82'))
+        for j in range(y, y + h):
+            for i in range(x, x + w):
+                if (j % 6 == 0) or ((i + (j // 6) % 2 * 4) % 8 == 0):
+                    cv.put(i, j, rgb('#6e6e68'))
+        cv.rect(x + 8, y + 6, w - 16, h - 12, ROOF[1])
+        for j in range(y + 6, y + h - 6, 3):
+            cv.rect(x + 8, j, w - 16, 1, ROOF[0])
+        cv.rect(x + w // 2 - 1, y + 6, 2, h - 12, ROOF[2])
+        sx, sy = x + w // 2 - 7, y + h - 22
+        cv.rect(sx, sy, 14, 14, rgb('#9a9a92'))
+        for k in range(7):
+            cv.rect(sx + k, sy + k, 14 - 2 * k, 1, ROOF[2] if k % 2 else ROOF[1])
+        cv.rect(sx + 6, sy + 6, 2, 2, YELLOW)
+        for j in range(y + 14, y + h - 30, 16):
+            cv.rect(x + 2, j, 4, 8, rgb('#5a3a7a'))
+            cv.put(x + 3, j + 1, rgb('#c8a838'))
+            cv.rect(x + w - 6, j, 4, 8, rgb('#3a5a7a'))
+            cv.put(x + w - 5, j + 1, rgb('#c85a3a'))
+        outline_rect(cv, x, y, w, h)
+    elif kind == 'shops':
+        # the row of shops seen from above: flat roof, plant, then fronts and awnings
+        roof = [rgb('#5a5a62'), rgb('#66666e'), rgb('#72727a')]
+        for j in range(y, y + h - 30):
+            for i in range(x, x + w):
+                r = rnd.random()
+                cv.put(i, j, roof[1] if r > 0.2 else (roof[0] if r < 0.1 else roof[2]))
+        for i in range(x + 10, x + w - 10, 48):
+            cv.rect(i, y + 20, 14, 10, METAL[1])
+            cv.rect(i + 2, y + 22, 10, 2, METAL[2])
+        cv.rect(x, y + h - 30, w, 2, ROOF[0])
+        awnings = [rgb('#a83a3a'), rgb('#3a6a5a'), rgb('#c8a038'), rgb('#3a4a8a')]
+        for k, i in enumerate(range(x, x + w, 48)):
+            col = awnings[k % 4]
+            cv.rect(i, y + h - 28, 48, 18, WALL[1])
+            cv.rect(i + 4, y + h - 26, 40, 14, GLASS[1])
+            cv.rect(i + 6, y + h - 25, 8, 3, GLASS[2])
+            cv.rect(i, y + h - 10, 48, 10, col)
+            for s2 in range(i, i + 48, 6):
+                cv.rect(s2, y + h - 10, 3, 10, shade(col, 1.25))
+            cv.rect(i, y + h - 28, 1, 28, INK)
+        cv.rect(x, y + h - 1, w, 1, INK)
     elif kind == 'edge':
         pass
 
@@ -732,13 +873,13 @@ def icons(hero, aliens):
 # ---------------------------------------------------------------- main
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    stage = json.loads((ROOT / 'content' / 'stage1.json').read_text())
     hero = hero_sheet()
     aliens = aliens_sheet()
-    st = street(stage)
+    for n in (1, 2):
+        stage = json.loads((ROOT / 'content' / f'stage{n}.json').read_text())
+        street(stage).img.save(OUT / f'street{n}.png', optimize=True)
     hero.img.save(OUT / 'hero.png')
     aliens.img.save(OUT / 'aliens.png')
-    st.img.save(OUT / 'street.png', optimize=True)
     boss_sheet().img.save(OUT / 'boss.png')
     import ending
     ending.write(OUT)

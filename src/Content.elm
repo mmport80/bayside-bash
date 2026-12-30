@@ -36,6 +36,7 @@ type alias Content =
     { hero : HeroRules
     , aliens : Aliens
     , stage : Stage
+    , stages : List Stage
     , ending : Ending
     }
 
@@ -138,6 +139,8 @@ type AlienKind
     = Drone
     | Walker
     | Carrier
+    | Turret
+    | Trolley
 
 
 type alias Aliens =
@@ -148,6 +151,8 @@ type alias Aliens =
     , drone : AlienRules
     , walker : AlienRules
     , carrier : AlienRules
+    , turret : AlienRules
+    , trolley : AlienRules
     }
 
 
@@ -260,6 +265,12 @@ rulesFor kind aliens =
         Carrier ->
             aliens.carrier
 
+        Turret ->
+            aliens.turret
+
+        Trolley ->
+            aliens.trolley
+
 
 
 -- DECODERS
@@ -282,11 +293,19 @@ optional name d fallback =
 
 decoder : Decoder Content
 decoder =
-    D.map4 Content
-        (D.field "hero" heroDecoder)
-        (D.field "aliens" aliensDecoder)
-        (D.field "stage" stageDecoder)
-        (D.field "ending" endingDecoder)
+    D.field "stages" (D.list stageDecoder)
+        |> D.andThen
+            (\stages ->
+                case stages of
+                    first :: _ ->
+                        D.map3 (\hero aliens ending -> Content hero aliens first stages ending)
+                            (D.field "hero" heroDecoder)
+                            (D.field "aliens" aliensDecoder)
+                            (D.field "ending" endingDecoder)
+
+                    [] ->
+                        D.fail "no stages"
+            )
 
 
 point : Decoder Point
@@ -406,6 +425,8 @@ aliensDecoder =
         |> field "drone" alienDecoder
         |> field "walker" alienDecoder
         |> field "carrier" alienDecoder
+        |> field "turret" alienDecoder
+        |> field "trolley" alienDecoder
 
 
 alienDecoder : Decoder AlienRules
@@ -465,6 +486,12 @@ kindDecoder =
 
                     "carrier" ->
                         D.succeed Carrier
+
+                    "turret" ->
+                        D.succeed Turret
+
+                    "trolley" ->
+                        D.succeed Trolley
 
                     _ ->
                         D.fail ("unknown alien " ++ s)

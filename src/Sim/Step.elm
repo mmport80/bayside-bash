@@ -149,7 +149,18 @@ onScreen s p =
 -}
 targetable : GameState -> Alien -> Bool
 targetable s a =
-    a.age >= s.content.aliens.beamSteps && onScreen s a.pos
+    a.kind /= Trolley && a.age >= s.content.aliens.beamSteps && onScreen s a.pos
+
+
+{-| A rolling trolley's box: it stops bullets and shots like a wall.
+-}
+trolleyAt : GameState -> Vec -> Bool
+trolleyAt s p =
+    let
+        r =
+            s.content.aliens.trolley
+    in
+    List.any (\a -> a.kind == Trolley && a.hp > 0 && abs (p.x - a.pos.x) < r.w / 2 && abs (p.y - a.pos.y) < r.h / 2) s.aliens
 
 
 clampF : Float -> Float -> Float -> Float
@@ -478,8 +489,18 @@ updateAlien s bulletCount a0 =
                     Nothing ->
                         False
 
+            p =
+                move s rules warning a
+
+            crashed =
+                a.kind == Trolley && blocked s.content.stage.solids { x = p.x - rules.w / 2, y = p.y - rules.h / 2, w = rules.w, h = rules.h }
+
             moved =
-                { a | pos = move s rules warning a }
+                if crashed then
+                    { a | hp = 0 }
+
+                else
+                    { a | pos = p }
         in
         case rules.fire of
             Nothing ->
@@ -546,6 +567,12 @@ move s rules warning a =
                     ty
 
         Carrier ->
+            { x = a.pos.x + a.dir * rules.speed / 60, y = a.pos.y }
+
+        Turret ->
+            a.pos
+
+        Trolley ->
             { x = a.pos.x + a.dir * rules.speed / 60, y = a.pos.y }
 
 
@@ -742,7 +769,7 @@ moveShots s =
                     if p.x < -8 || p.x > viewW + 8 || p.y < s.camY - 8 || p.y > s.camY + viewH + 8 then
                         ( ( keep, als, es ), dmg )
 
-                    else if inWall solids p then
+                    else if inWall solids p || trolleyAt s p then
                         ( ( keep, als, Clink p :: es ), dmg )
 
                     else
@@ -801,6 +828,8 @@ hitAlien s shot aliens =
                 in
                 a.hp
                     > 0
+                    && a.kind
+                    /= Trolley
                     && a.age
                     >= s.content.aliens.beamSteps
                     && not (List.member a.id shot.hit)
@@ -843,7 +872,7 @@ moveBullets s =
             s.content.stage.solids
 
         keep b =
-            b.pos.x > -8 && b.pos.x < viewW + 8 && b.pos.y > s.camY - 8 && b.pos.y < s.camY + viewH + 8 && not (inWall solids b.pos)
+            b.pos.x > -8 && b.pos.x < viewW + 8 && b.pos.y > s.camY - 8 && b.pos.y < s.camY + viewH + 8 && not (inWall solids b.pos) && not (trolleyAt s b.pos)
     in
     quiet { s | bullets = s.bullets |> List.map (\b -> { b | pos = Vec.add b.pos b.vel }) |> List.filter keep }
 
