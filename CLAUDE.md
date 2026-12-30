@@ -16,7 +16,7 @@ the code differs from the doc.
 ## Stack
 
 - Elm 0.19.1 for all rules, state and screens; `joakin/elm-canvas` for drawing.
-- A thin JS layer (`js/`) for Web Audio and vibration only, talking through ports.
+- A thin JS layer (`js/`) for Web Audio, vibration and localStorage (settings, stage reached), talking through ports.
 - Vite with `vite-plugin-elm` and `vite-plugin-pwa`; deployed to GitHub Pages from `main` (the workflow only builds; run `npm test` before pushing).
 - Placeholder art from `art/gen/sprites.py` (Pillow), written to `public/sprites/`.
 
