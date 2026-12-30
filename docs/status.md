@@ -39,7 +39,7 @@ whistle every 20 s once bullets are about, and a toy train runs across just abov
 him, sweeping them up. In stage 3 C saves him from one knockout, leaving him on 4
 hits. In stage 4 A points at sleeping mimics within 120 px.
 
-Not built yet: the mothership fight, hard mode,
+Not built yet: hard mode,
 gamepad, settings and saves.
 
 ## Where the code differs from the doc
