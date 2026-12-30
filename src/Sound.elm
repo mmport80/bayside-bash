@@ -1,4 +1,4 @@
-module Sound exposing (ending, fromEvents, music, unlocked)
+module Sound exposing (ending, fromEvents, mix, music, song, unlocked)
 
 {-| Turns game events into commands for js/audio.js. The music has one layer per hit,
 so it is told the gun level whenever that changes.
@@ -48,6 +48,20 @@ ending cues =
                 )
                 cues
             )
+
+
+{-| Which tune plays: one per stage, then 4 for a boss fight.
+-}
+song : Int -> Cmd msg
+song n =
+    Ports.audio (E.list identity [ E.object [ ( "kind", E.string "song" ), ( "n", E.int n ) ] ])
+
+
+{-| Music and sound effects on or off.
+-}
+mix : Bool -> Bool -> Cmd msg
+mix musicOn soundsOn =
+    Ports.audio (E.list identity [ E.object [ ( "kind", E.string "mix" ), ( "music", E.bool musicOn ), ( "sfx", E.bool soundsOn ) ] ])
 
 
 unlocked : Cmd msg

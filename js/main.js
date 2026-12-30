@@ -15,6 +15,16 @@ import { handle as playAudio } from './audio.js'
 const realDpr = window.devicePixelRatio || 1
 Object.defineProperty(window, 'devicePixelRatio', { get: () => 1 })
 
+// settings and the stage reached, kept on the phone only
+const KEY = 'bayside-bash'
+const saved = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(KEY)) || {}
+  } catch {
+    return {}
+  }
+})()
+
 const params = new URLSearchParams(location.search)
 const off = (name) => params.get(name) === 'off'
 
@@ -31,10 +41,18 @@ const app = Elm.Main.init({
     aimHelp: !off('aim'),
     stepBack: !off('back'),
     shake: !off('shake'),
+    music: saved.music !== false,
+    sounds: saved.sounds !== false,
+    savedStage: Number.isInteger(saved.stage) ? saved.stage : 0,
   },
 })
 
 app.ports.audio.subscribe(playAudio)
+app.ports.save.subscribe((data) => {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(data))
+  } catch {}
+})
 app.ports.vibrate.subscribe((ms) => {
   if (navigator.vibrate) navigator.vibrate(ms)
 })

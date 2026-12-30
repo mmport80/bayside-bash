@@ -18,6 +18,7 @@ module Sim.State exposing
     , Stats
     , Teacher
     , TeacherMode(..)
+    , bossFight
     , gun
     , helper
     , new
@@ -322,6 +323,13 @@ nextStage s =
                     , hero = { h | hits = s.hero.hits }
                 }
             )
+
+
+{-| A boss fight is on: the boss has arrived and isn't beaten yet.
+-}
+bossFight : GameState -> Bool
+bossFight s =
+    not s.bossDone && (s.boss /= Nothing || s.saucer /= Nothing || s.teacher /= Nothing || s.mothership /= Nothing)
 
 
 {-| Who walks with him: whoever was freed in the stage before.

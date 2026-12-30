@@ -16,6 +16,7 @@ import Html exposing (Html, div, text)
 import Html.Attributes exposing (style)
 import Html.Events
 import Json.Decode as D
+import Json.Encode as E
 import Ports
 import Render.Ending as RenderEnding
 import Render.Scene as Scene exposing (Overlay(..))
@@ -39,6 +40,9 @@ type alias Flags =
     , aimHelp : Bool
     , stepBack : Bool
     , shake : Bool
+    , music : Bool
+    , sounds : Bool
+    , savedStage : Int
     }
 
 
@@ -78,6 +82,9 @@ type alias Game =
     , perf : List Float
     , perfTime : Float
     , perfResult : Maybe String
+    , music : Bool
+    , sounds : Bool
+    , savedStage : Int
     }
 
 
@@ -134,8 +141,11 @@ init flags =
                 , perf = []
                 , perfTime = 0
                 , perfResult = Nothing
+                , music = flags.music
+                , sounds = flags.sounds
+                , savedStage = flags.savedStage
                 }
-            , Cmd.none
+            , Sound.mix flags.music flags.sounds
             )
 
 
@@ -323,10 +333,29 @@ pointerDown : Int -> Vec -> Game -> ( Game, Cmd Msg )
 pointerDown id p g =
     case g.screen of
         TitleScreen ->
-            ( { g | screen = Playing }, Cmd.batch [ Sound.unlocked, Sound.music 0 ] )
+            let
+                gp =
+                    toGame g p
+            in
+            if g.savedStage > 0 && gp.y > Scene.startAgainY - 12 && gp.y < Scene.startAgainY + 12 then
+                begin 0 g
+
+            else
+                begin g.savedStage g
 
         PausedScreen ->
-            ( { g | screen = Playing }, Sound.music g.state.hero.hits )
+            let
+                gp =
+                    toGame g p
+            in
+            if abs (gp.y - Scene.musicY) < 12 then
+                settings { g | music = not g.music }
+
+            else if abs (gp.y - Scene.soundY) < 12 then
+                settings { g | sounds = not g.sounds }
+
+            else
+                ( { g | screen = Playing }, Sound.music g.state.hero.hits )
 
         Done ->
             restart g
@@ -353,6 +382,47 @@ pointerDown id p g =
                 ( g, Cmd.none )
 
 
+{-| Start playing at a stage: 0 for the beginning, or the stage he had reached.
+-}
+begin : Int -> Game -> ( Game, Cmd Msg )
+begin stage g =
+    let
+        go s =
+            if s.stageIndex >= stage then
+                s
+
+            else
+                State.nextStage s |> Maybe.map go |> Maybe.withDefault s
+
+        state =
+            go g.state
+    in
+    ( { g | screen = Playing, state = state, savedStage = state.stageIndex }
+    , Cmd.batch [ Sound.unlocked, Sound.song (songFor state), Sound.music 0, save { g | savedStage = state.stageIndex } ]
+    )
+
+
+settings : Game -> ( Game, Cmd Msg )
+settings g =
+    ( g, Cmd.batch [ Sound.mix g.music g.sounds, save g ] )
+
+
+save : Game -> Cmd Msg
+save g =
+    Ports.save (E.object [ ( "music", E.bool g.music ), ( "sounds", E.bool g.sounds ), ( "stage", E.int g.savedStage ) ])
+
+
+{-| Each stage has its own tune, and every boss fight shares one.
+-}
+songFor : GameState -> Int
+songFor s =
+    if State.bossFight s then
+        4
+
+    else
+        s.stageIndex
+
+
 restart : Game -> ( Game, Cmd Msg )
 restart g =
     let
@@ -360,7 +430,7 @@ restart g =
             g.seed + 1
     in
     ( { g | state = fresh g.content g.flags seed, seed = seed, fx = Fx.init seed, screen = Playing, acc = 0, pointer = Nothing }
-    , Sound.music 0
+    , Cmd.batch [ Sound.song 0, Sound.music 0 ]
     )
 
 
@@ -395,7 +465,10 @@ keyDown key g =
 
         ( _, TitleScreen ) ->
             if key == " " || key == "Enter" then
-                ( { g | screen = Playing }, Cmd.batch [ Sound.unlocked, Sound.music 0 ] )
+                begin g.savedStage g
+
+            else if key == "n" then
+                begin 0 g
 
             else
                 ( g, Cmd.none )
@@ -403,6 +476,12 @@ keyDown key g =
         ( _, PausedScreen ) ->
             if List.member key [ "p", "Escape", " ", "Enter" ] then
                 ( { g | screen = Playing }, Sound.music h.hits )
+
+            else if key == "m" then
+                settings { g | music = not g.music }
+
+            else if key == "x" then
+                settings { g | sounds = not g.sounds }
 
             else
                 ( g, Cmd.none )
@@ -662,7 +741,7 @@ startEnding g =
         ( e, cues ) =
             Ending.init g.content g.state.hero.hits
     in
-    ( { g | screen = EndingScreen e, pointer = Nothing, acc = 0 }, Sound.ending cues )
+    ( { g | screen = EndingScreen e, pointer = Nothing, acc = 0, savedStage = 0 }, Cmd.batch [ Sound.ending cues, save { g | savedStage = 0 } ] )
 
 
 endingFrame : Float -> Ending -> Game -> ( Game, Cmd Msg )
@@ -751,8 +830,8 @@ playFrame dt g =
     if cleared then
         case State.nextStage state of
             Just next ->
-                ( { played | state = next, note = Just ( next.content.stage.name, 180 ) }
-                , Cmd.batch [ Sound.fromEvents events, Sound.music next.hero.hits ]
+                ( { played | state = next, note = Just ( next.content.stage.name, 180 ), savedStage = next.stageIndex }
+                , Cmd.batch [ Sound.fromEvents events, Sound.song (songFor next), Sound.music next.hero.hits, save { played | savedStage = next.stageIndex } ]
                 )
 
             Nothing ->
@@ -760,7 +839,17 @@ playFrame dt g =
                     |> Tuple.mapSecond (\c -> Cmd.batch [ Sound.fromEvents events, c ])
 
     else
-        ( played, Cmd.batch [ Sound.fromEvents events, buzz ] )
+        ( played
+        , Cmd.batch
+            [ Sound.fromEvents events
+            , buzz
+            , if songFor state /= songFor g.state then
+                Sound.song (songFor state)
+
+              else
+                Cmd.none
+            ]
+        )
 
 
 isHit : GameEvent -> Bool
@@ -852,9 +941,15 @@ view model =
                         case g.screen of
                             TitleScreen ->
                                 Title
+                                    (if g.savedStage > 0 then
+                                        List.drop g.savedStage g.content.stages |> List.head |> Maybe.map .name
+
+                                     else
+                                        Nothing
+                                    )
 
                             PausedScreen ->
-                                Paused
+                                Paused { music = g.music, sounds = g.sounds }
 
                             Done ->
                                 Results (results g.state)

@@ -1,4 +1,4 @@
-module Render.Scene exposing (Overlay(..), Ui, cell, ink, overlay, paper, stick, view)
+module Render.Scene exposing (Overlay(..), Ui, cell, ink, musicY, overlay, paper, soundY, startAgainY, stick, view)
 
 {-| Draws one frame on the 192 x 400 canvas: the street, bottles, aliens, him, his
 shots, their bullets (always on top and always the brightest thing), effects, the
@@ -22,8 +22,8 @@ import Sim.Vec exposing (Vec)
 
 type Overlay
     = NoOverlay
-    | Title
-    | Paused
+    | Title (Maybe String)
+    | Paused { music : Bool, sounds : Bool }
     | Results (List String)
     | Banner String
 
@@ -771,11 +771,11 @@ overlay sprites ui s =
                 _ ->
                     []
 
-        Title ->
-            title sprites
+        Title saved ->
+            title sprites saved
 
-        Paused ->
-            panel [ "Paused", "", "Tap to go on" ]
+        Paused mix ->
+            paused mix
 
         Results lines ->
             panel lines
@@ -784,8 +784,50 @@ overlay sprites ui s =
             panel [ text ]
 
 
-title : Sprites -> List Renderable
-title sprites =
+{-| Where the pause screen's switches and the title's "Start again" sit, for taps.
+-}
+musicY : Float
+musicY =
+    196
+
+
+soundY : Float
+soundY =
+    226
+
+
+startAgainY : Float
+startAgainY =
+    350
+
+
+paused : { music : Bool, sounds : Bool } -> List Renderable
+paused mix =
+    let
+        onOff b =
+            if b then
+                "on"
+
+            else
+                "off"
+
+        button y label =
+            [ shapes [ fill (Color.rgba 1 1 1 0.08) ] [ rect ( 46, y - 11 ) (viewW - 92) 20 ]
+            , shapes [ stroke paper, lineWidth 1, alpha 0.5 ] [ rect ( 46.5, y - 10.5 ) (viewW - 93) 19 ]
+            ]
+                ++ Font.shadowed paper Font.Center ( viewW / 2, y + 3 ) label
+    in
+    List.concat
+        [ [ shapes [ fill (Color.rgba 0.05 0.04 0.1 0.82) ] [ rect ( 24, 140 ) (viewW - 48) 140 ] ]
+        , Font.big 2 ink paper Font.Center ( viewW / 2, 166 ) "Paused"
+        , button musicY ("Music: " ++ onOff mix.music)
+        , button soundY ("Sound: " ++ onOff mix.sounds)
+        , Font.shadowed paper Font.Center ( viewW / 2, 264 ) "Tap anywhere else to go on"
+        ]
+
+
+title : Sprites -> Maybe String -> List Renderable
+title sprites saved =
     let
         yellow =
             Color.rgb255 0xF8 0xD8 0x78
@@ -804,7 +846,15 @@ title sprites =
         , Font.big 4 ink yellow Font.Center ( viewW / 2, 118 ) "BAYSIDE"
         , Font.big 4 ink yellow Font.Center ( viewW / 2, 148 ) "BASH"
         , List.concat (List.indexedMap (\i l -> Font.shadowed paper Font.Center ( viewW / 2, 186 + toFloat i * 10 ) l) lines)
-        , Font.big 2 ink paper Font.Center ( viewW / 2, 290 ) "Tap to start"
+        , case saved of
+            Just stage ->
+                Font.big 2 ink paper Font.Center ( viewW / 2, 290 ) "Tap to go on"
+                    ++ Font.shadowed paper Font.Center ( viewW / 2, 306 ) stage
+                    ++ [ shapes [ stroke paper, lineWidth 1, alpha 0.5 ] [ rect ( 56.5, startAgainY - 10.5 ) (viewW - 113) 19 ] ]
+                    ++ Font.shadowed paper Font.Center ( viewW / 2, startAgainY + 3 ) "Start again"
+
+            Nothing ->
+                Font.big 2 ink paper Font.Center ( viewW / 2, 290 ) "Tap to start"
         ]
 
 

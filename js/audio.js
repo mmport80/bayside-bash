@@ -45,6 +45,7 @@ function start() {
   }
   const music = bus(LEVEL.music)
   buses = { master, music, sfx: bus(LEVEL.sfx) }
+  setMix(mix.music, mix.sfx)
   // one gain per layer, faded to match the gun level
   voices = {
     bass: bus(0, music),
@@ -59,6 +60,15 @@ function start() {
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
   clock = { step: 0, next: ctx.currentTime + 0.1 }
   setInterval(schedule, 25)
+}
+
+// music and effects on or off, remembered until the sound starts
+let mix = { music: true, sfx: true }
+function setMix(music, sfx) {
+  mix = { music, sfx }
+  if (!buses) return
+  buses.music.gain.value = music ? LEVEL.music : 0
+  buses.sfx.gain.value = sfx ? LEVEL.sfx : 0
 }
 
 function unlock() {
@@ -104,42 +114,70 @@ function noise({ at, dur, vol = 0.3, filter = 'lowpass', freq = 2000, to, q = 0.
   s.stop(at + dur + 0.02)
 }
 
-// ---- music: four bars of sixteenths, Am F C G, one layer per hit
+// ---- music: four bars of sixteenths, one layer per hit. A tune for each stage,
+// from late afternoon to night, and one for the bosses.
 
-const BPM = 132
-const STEP = 60 / BPM / 4
-const ROOTS = [45, 41, 48, 43] // A2 F2 C3 G2
-const CHORDS = [
-  [57, 60, 64],
-  [53, 57, 60],
-  [55, 60, 64],
-  [55, 59, 62],
+const SONGS = [
+  {
+    bpm: 132,
+    roots: [45, 41, 48, 43],
+    chords: [[57, 60, 64], [53, 57, 60], [55, 60, 64], [55, 59, 62]],
+    tune: [76, 0, 76, 74, 72, 0, 69, 0, 72, 74, 76, 0, 74, 72, 74, 0, 72, 0, 72, 71, 69, 0, 67, 0, 69, 71, 72, 0, 71, 69, 67, 0],
+  },
+  {
+    bpm: 136,
+    roots: [38, 45, 47, 43],
+    chords: [[62, 66, 69], [61, 64, 69], [59, 62, 66], [59, 62, 67]],
+    tune: [74, 0, 73, 74, 76, 0, 74, 73, 71, 0, 69, 71, 73, 0, 0, 0, 74, 0, 76, 78, 79, 0, 78, 76, 74, 73, 71, 73, 74, 0, 0, 0],
+  },
+  {
+    bpm: 140,
+    roots: [40, 36, 38, 35],
+    chords: [[64, 67, 71], [60, 64, 67], [62, 66, 69], [63, 66, 71]],
+    tune: [76, 0, 79, 0, 78, 76, 74, 0, 72, 0, 76, 0, 74, 72, 71, 0, 74, 0, 78, 0, 76, 74, 72, 0, 71, 0, 75, 0, 78, 0, 0, 0],
+  },
+  {
+    bpm: 144,
+    roots: [36, 44, 39, 46],
+    chords: [[60, 63, 67], [56, 60, 63], [58, 63, 67], [58, 62, 65]],
+    tune: [72, 0, 75, 0, 79, 0, 77, 75, 72, 0, 75, 77, 79, 0, 0, 0, 80, 0, 79, 77, 75, 0, 74, 75, 74, 0, 70, 0, 72, 0, 0, 0],
+  },
+  {
+    bpm: 156,
+    roots: [45, 45, 41, 43],
+    chords: [[57, 60, 64], [57, 60, 64], [53, 57, 60], [55, 59, 62]],
+    tune: [69, 0, 72, 69, 76, 0, 74, 72, 69, 0, 72, 69, 77, 76, 74, 0, 69, 0, 72, 69, 76, 0, 79, 77, 76, 74, 72, 71, 69, 0, 0, 0],
+  },
 ]
-// the tune, one entry per eighth note; 0 is a rest
-const TUNE = [
-  76, 0, 76, 74, 72, 0, 69, 0, 72, 74, 76, 0, 74, 72, 74, 0,
-  72, 0, 72, 71, 69, 0, 67, 0, 69, 71, 72, 0, 71, 69, 67, 0,
-]
+let song = SONGS[0]
+
+function setSong(n) {
+  const next = SONGS[n] || SONGS[0]
+  if (next === song) return
+  song = next
+  if (clock) clock.step = 0
+}
 
 function schedule() {
   if (!ctx || ctx.state !== 'running') return
   while (clock.next < ctx.currentTime + 0.12) {
     playStep(clock.step, clock.next)
     clock.step = (clock.step + 1) % 64
-    clock.next += STEP
+    clock.next += 60 / song.bpm / 4
   }
 }
 
 function playStep(i, at) {
   const bar = Math.floor(i / 16)
   const s = i % 16
-  const root = ROOTS[bar]
-  const chord = CHORDS[bar]
+  const STEP = 60 / song.bpm / 4
+  const root = song.roots[bar]
+  const chord = song.chords[bar]
   if (s % 2 === 0) tone({ type: 'triangle', freq: hz(root + (s % 4 === 2 ? 12 : 0)), at, dur: STEP * 1.8, vol: 0.5, out: voices.bass })
   if (s % 4 === 0) tone({ type: 'sine', freq: 150, to: 45, at, dur: 0.12, vol: 0.6, out: voices.drums })
   if (s % 2 === 1) noise({ at, dur: 0.03, vol: 0.15, filter: 'highpass', freq: 7000, out: voices.drums })
   if (s % 2 === 0) {
-    const n = TUNE[(i / 2) % 32]
+    const n = song.tune[(i / 2) % 32]
     if (n) tone({ duty: 0.25, freq: hz(n), at, dur: STEP * 1.7, vol: 0.22, out: voices.melody })
   }
   if (s % 4 === 0) chord.forEach((n) => tone({ duty: 0.5, freq: hz(n), at, dur: STEP * 3.5, vol: 0.06, out: voices.harmony }))
@@ -280,6 +318,8 @@ export function handle(cues) {
   for (const c of cues) {
     if (c.kind === 'start') unlock()
     else if (c.kind === 'music') setLevel(c.level)
+    else if (c.kind === 'song') setSong(c.n)
+    else if (c.kind === 'mix') setMix(c.music, c.sfx)
     else if (c.kind === 'sfx' && ctx && ctx.state === 'running') sfx(c.name, c.level)
   }
   if (ctx && voices && cues.some((c) => c.kind === 'start')) setLevel(level)
