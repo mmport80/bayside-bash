@@ -1,4 +1,4 @@
-module Sim.Step exposing (Input, laneTop, onScreen, slowFactor, step, still)
+module Sim.Step exposing (Input, laneTop, motherBox, onScreen, slowFactor, step, still)
 
 {-| One step of the rules, 1/60 of a second. Pure: the random state lives inside
 the game state, and everything the outside world needs to know comes back as events.
@@ -77,6 +77,7 @@ play input s =
         |> andThen updateBoss
         |> andThen updateSaucer
         |> andThen updateTeacher
+        |> andThen updateMothership
         |> andThen fireGun
         |> andThen moveShots
         |> andThen removeAliens
@@ -415,7 +416,7 @@ clearWaves s =
                     )
 
         bossAlive =
-            s.boss /= Nothing || s.saucer /= Nothing || s.teacher /= Nothing
+            s.boss /= Nothing || s.saucer /= Nothing || s.teacher /= Nothing || s.mothership /= Nothing
 
         lock =
             if List.isEmpty s.aliens && not pending && not bossAlive then
@@ -686,7 +687,7 @@ removeAliens : GameState -> Out
 removeAliens s =
     let
         gone a =
-            a.hp <= 0 || a.pos.x < -24 || a.pos.x > viewW + 24 || a.pos.y > s.camY + viewH + 40
+            a.hp <= 0 || a.pos.x < -24 || a.pos.x > viewW + 24 || a.pos.y > s.camY + viewH + 16
 
         ( dead, alive ) =
             List.partition gone s.aliens
@@ -863,7 +864,7 @@ moveShots s =
             else
                 b
     in
-    ( { s | shots = List.reverse shots, aliens = aliens, boss = Maybe.map hurt s.boss, saucer = Maybe.map hurt s.saucer, teacher = Maybe.map hurt s.teacher }, evs )
+    ( { s | shots = List.reverse shots, aliens = aliens, boss = Maybe.map hurt s.boss, saucer = Maybe.map hurt s.saucer, teacher = Maybe.map hurt s.teacher, mothership = Maybe.map hurt s.mothership }, evs )
 
 
 hitAlien : GameState -> Shot -> List Alien -> Maybe Alien
@@ -1042,7 +1043,16 @@ respawn s =
         , boss = Nothing
         , saucer = Nothing
         , teacher = Nothing
+        , mothership = Maybe.map2 keepPhase stage.mothership s.mothership
     }
+
+
+{-| After a knockout the mothership waits above the roofs with the health its
+current phase began with, so a phase once won stays won.
+-}
+keepPhase : Content.MothershipSpec -> State.Mothership -> State.Mothership
+keepPhase spec m =
+    { m | hp = spec.hp * toFloat (3 - m.phase) / 3, mode = State.Descending, timer = 120, fanIn = 0, ringIn = 0, flash = 0 }
 
 
 
@@ -1100,18 +1110,23 @@ rescue s =
             s.content.stage.rescue
 
         bossBeaten =
-            (s.content.stage.boss == Nothing && s.content.stage.saucer == Nothing && s.content.stage.teacher == Nothing) || s.bossDone
+            (s.content.stage.boss == Nothing && s.content.stage.saucer == Nothing && s.content.stage.teacher == Nothing && s.content.stage.mothership == Nothing) || s.bossDone
 
         allDone =
             Set.size s.cleared == List.length s.content.stage.waves && List.isEmpty s.aliens && bossBeaten
     in
     case s.phase of
         Playing ->
-            if allDone then
-                quiet { s | phase = Rescue { x = r.x, y = r.y } }
+            case ( allDone, s.content.stage.mothership ) of
+                ( True, Just spec ) ->
+                    -- the family is already at the door: the ending is the finisher
+                    quiet { s | phase = Freed spec.finisherSteps }
 
-            else
-                quiet s
+                ( True, Nothing ) ->
+                    quiet { s | phase = Rescue { x = r.x, y = r.y } }
+
+                _ ->
+                    quiet s
 
         Rescue p ->
             let
@@ -1367,7 +1382,7 @@ updateSaucer s =
                     State.Ringing ->
                         let
                             bullets =
-                                gappedRing s spec sc |> List.take (s.content.stage.bulletCap - List.length s.bullets)
+                                gappedRing s { x = spec.x, y = spec.y + spec.h / 2 } spec.ring spec.gap sc.ring |> List.take (s.content.stage.bulletCap - List.length s.bullets)
 
                             ring =
                                 sc.ring + 1
@@ -1462,17 +1477,11 @@ pickLanes spec rng0 =
 {-| A ring with a gap. Each ring of a volley turns the gap a little further from him,
 so he has to move to find it.
 -}
-gappedRing : GameState -> Content.SaucerSpec -> State.Saucer -> List Bullet
-gappedRing s spec sc =
+gappedRing : GameState -> Vec -> Content.Fire -> Int -> Int -> List Bullet
+gappedRing s from f gap ring =
     let
-        f =
-            spec.ring
-
-        from =
-            { x = spec.x, y = spec.y + spec.h / 2 }
-
         gapAt =
-            Vec.angleOf (Vec.sub s.hero.pos from) + toFloat (modBy 3 sc.ring - 1) * 28
+            Vec.angleOf (Vec.sub s.hero.pos from) + toFloat (modBy 3 ring - 1) * 28
 
         stepA =
             360 / toFloat f.count
@@ -1484,7 +1493,7 @@ gappedRing s spec sc =
             List.range 0 (f.count - 1)
                 |> List.map (\i -> gapAt + stepA / 2 + toFloat i * stepA)
                 |> List.sortBy (\a -> abs (Vec.angleDiff gapAt a))
-                |> List.drop spec.gap
+                |> List.drop gap
     in
     if Vec.dist from s.hero.pos > 24 then
         List.map (\a -> { pos = from, vel = Vec.fromAngle a speed }) angles
@@ -1530,7 +1539,210 @@ otherBoss s =
                         Just { x = spec.x - spec.w / 2, y = spec.y - spec.h / 2, w = spec.w, h = spec.h }
 
                 _ ->
-                    Nothing
+                    case ( s.content.stage.mothership, s.mothership ) of
+                        ( Just spec, Just m ) ->
+                            if m.mode == State.Fighting then
+                                Just (motherBox spec m)
+
+                            else
+                                Nothing
+
+                        _ ->
+                            Nothing
+
+
+
+-- THE MOTHERSHIP OVER OUR PARENTS' HOUSE
+
+
+{-| Where the mothership is: it comes down from above the roofs, then sweeps.
+-}
+motherBox : Content.MothershipSpec -> State.Mothership -> Box
+motherBox spec m =
+    let
+        x =
+            spec.x + spec.sweep * sin (2 * pi * toFloat m.age / spec.period)
+
+        y =
+            if m.mode == State.Descending then
+                spec.y - toFloat m.timer * 0.5
+
+            else
+                spec.y
+    in
+    { x = x - spec.w / 2, y = y - spec.h / 2, w = spec.w, h = spec.h }
+
+
+updateMothership : GameState -> Out
+updateMothership s =
+    case ( s.content.stage.mothership, s.mothership ) of
+        ( Nothing, _ ) ->
+            quiet s
+
+        ( Just spec, Nothing ) ->
+            if not s.bossDone && s.camY <= spec.at then
+                ( { s
+                    | mothership = Just { hp = spec.hp, mode = State.Descending, phase = 0, timer = 120, fanIn = 0, ringIn = 0, ring = 0, flash = 0, age = 0 }
+                    , lock = Just s.camY
+                  }
+                , [ TrainHorn ]
+                )
+
+            else
+                quiet s
+
+        ( Just spec, Just m0 ) ->
+            let
+                moving =
+                    m0.mode == State.Fighting || m0.mode == State.Pausing
+
+                m =
+                    { m0
+                        | flash = max 0 (m0.flash - 1)
+                        , timer = max 0 (m0.timer - 1)
+                        , age =
+                            if moving then
+                                m0.age + 1
+
+                            else
+                                m0.age
+                    }
+
+                box =
+                    motherBox spec m
+
+                from =
+                    { x = box.x + box.w / 2, y = box.y + box.h - 2 }
+
+                phaseNow =
+                    if m.hp > spec.hp * 2 / 3 then
+                        0
+
+                    else if m.hp > spec.hp / 3 then
+                        1
+
+                    else
+                        2
+
+                slow k =
+                    if m.phase == 2 then
+                        round (toFloat k * spec.bothSlow)
+
+                    else
+                        k
+
+                room n =
+                    List.take (s.content.stage.bulletCap - List.length s.bullets - n)
+
+                fresh =
+                    { m | mode = State.Fighting, fanIn = slow spec.fan.every // 2, ringIn = slow spec.ring.every }
+            in
+            if m.hp <= 0 && m.mode /= State.Fleeing then
+                ( { s | mothership = Just { m | mode = State.Fleeing, hp = 0 }, bossDone = True, bullets = [], aliens = [] }
+                , [ BossStunned from ]
+                )
+
+            else
+                case m.mode of
+                    State.Descending ->
+                        if s.camY > spec.at then
+                            -- back after a knockout: wait until he is here again
+                            quiet { s | mothership = Just m0 }
+
+                        else if m.timer == 0 then
+                            quiet { s | mothership = Just fresh, lock = Just (Maybe.withDefault s.camY s.lock) }
+
+                        else
+                            quiet { s | mothership = Just m, lock = Just (Maybe.withDefault s.camY s.lock) }
+
+                    State.Pausing ->
+                        if m.timer == 0 then
+                            quiet { s | mothership = Just fresh }
+
+                        else
+                            quiet { s | mothership = Just m }
+
+                    State.Fleeing ->
+                        quiet s
+
+                    State.Fighting ->
+                        if phaseNow > m.phase then
+                            -- bullets clear between phases
+                            ( { s | bullets = [], mothership = Just { m | mode = State.Pausing, phase = phaseNow, timer = spec.pause } }
+                            , [ BossStunned from ]
+                            )
+
+                        else
+                            let
+                                fans =
+                                    m.phase /= 1
+
+                                rings =
+                                    m.phase /= 0
+
+                                fanNow =
+                                    fans && m.fanIn <= 1
+
+                                ringNow =
+                                    rings && m.ringIn <= 1
+
+                                aim =
+                                    Vec.angleOf (Vec.sub s.hero.pos from)
+
+                                speed f =
+                                    f.speed * slowFactor s / 60
+
+                                fanBullets =
+                                    if fanNow && Vec.dist from s.hero.pos > 24 then
+                                        List.range 0 (spec.fan.count - 1)
+                                            |> List.map (\i -> { pos = from, vel = Vec.fromAngle (aim + (toFloat i - toFloat (spec.fan.count - 1) / 2) * spec.fan.spread) (speed spec.fan) })
+                                            |> room 0
+
+                                    else
+                                        []
+
+                                ringBullets =
+                                    if ringNow then
+                                        gappedRing s from spec.ring spec.gap m.ring |> room (List.length fanBullets)
+
+                                    else
+                                        []
+
+                                m2 =
+                                    { m
+                                        | fanIn =
+                                            if fanNow then
+                                                slow spec.fan.every
+
+                                            else if fans then
+                                                m.fanIn - 1
+
+                                            else
+                                                m.fanIn
+                                        , ringIn =
+                                            if ringNow then
+                                                slow spec.ring.every
+
+                                            else if rings then
+                                                m.ringIn - 1
+
+                                            else
+                                                m.ringIn
+                                        , ring =
+                                            if ringNow then
+                                                m.ring + 1
+
+                                            else
+                                                m.ring
+                                    }
+                            in
+                            ( { s | bullets = s.bullets ++ fanBullets ++ ringBullets, mothership = Just m2 }
+                            , if fanNow || ringNow then
+                                [ AlienShot from ]
+
+                              else
+                                []
+                            )
 
 
 

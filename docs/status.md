@@ -28,7 +28,13 @@ faster as she tires, then she throws chalk. Pupils block his shots, so he shoots
 through the gaps. A floats down and rings the bell, and the pupils stampede her off.
 Both bots finish all three stages.
 
-Not built yet: helpers, stage 4, the mothership fight, hard mode,
+Stage 4 (30 Dec): the school to our parents at night, hedges and garden walls as
+cover, car piles, and every alien mixed, with more mimics. The mothership sweeps over
+our parents' roof in three phases (fans, rings with a gap, then both more slowly),
+clearing bullets between them; then the ending's shout is the finisher. A knockout
+keeps the phase he reached. Both bots finish all four stages.
+
+Not built yet: helpers, the mothership fight, hard mode,
 gamepad, settings and saves.
 
 ## Where the code differs from the doc
@@ -36,9 +42,11 @@ gamepad, settings and saves.
 - The train is hit at its open doors only; a stun ends the fight, then J's bubble appears.
 - Aliens beam down over half a second before they can shoot or be shot.
 - A fire is cancelled, not delayed, if he is within 24 px or the bullet cap is reached.
-- The ending follows the last finished stage (now stage 3), as the schedule allows,
+- The ending follows the last finished stage (stage 4), as the schedule allows,
   and all the family is there.
 - Credits run over the stage 1 street; the results come after them.
 - The saucer's trolleys roll straight down; the car park's roll across.
 - He keeps his goo from one stage to the next.
-- A knockout in a boss fight starts the boss again at full health.
+- A knockout in a boss fight starts the boss again at full health, except the
+  mothership, which keeps the phase he reached.
+- Aliens more than 16 px below the screen are gone, so none is left behind.

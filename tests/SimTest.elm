@@ -322,7 +322,7 @@ finishes drinks =
             else
                 loop (n - 1) (Tuple.first (Step.step (bot drinks s) s))
     in
-    loop (60 * 60 * 30) fresh
+    loop (60 * 60 * 45) fresh
 
 
 bot : Bool -> GameState -> Input
@@ -379,7 +379,18 @@ bot drinks s =
                         ( Just _, Nothing, Nothing ) ->
                             -- the saucer: stand between its trolley lanes, below the roof;
                             -- the teacher: stand in the gap between her pupils
-                            if s.teacher /= Nothing then
+                            if s.mothership /= Nothing then
+                                -- hold the middle below it, facing up; aim help reaches its sweep
+                                if h.pos.y > 330 then
+                                    { x = (96 - h.pos.x) / 20, y = -1 }
+
+                                else if h.pos.y < 280 then
+                                    { x = 0, y = 0.4 }
+
+                                else
+                                    { x = clamp -0.04 0.04 ((96 - h.pos.x) / 40), y = -0.15 }
+
+                            else if s.teacher /= Nothing then
                                 -- nudge up and step back, so he keeps facing her
                                 if h.pos.y > 490 then
                                     { x = (96 - h.pos.x) / 20, y = -1 }
@@ -426,7 +437,19 @@ bot drinks s =
                             in
                             if not (clearShot s h.pos a.pos) then
                                 -- something solid in the way: step out from behind it
-                                { x = a.pos.x - h.pos.x, y = 0.3 * (a.pos.y + 80 - h.pos.y) }
+                                { x =
+                                    if abs (a.pos.x - h.pos.x) < 24 then
+                                        -- straight behind it: go round towards the middle
+                                        if h.pos.x < 96 then
+                                            30
+
+                                        else
+                                            -30
+
+                                    else
+                                        a.pos.x - h.pos.x
+                                , y = 0.3 * (a.pos.y + 80 - h.pos.y)
+                                }
 
                             else if d > 90 then
                                 to
@@ -438,7 +461,12 @@ bot drinks s =
                                 Vec.scale (0.15 / max 1 d) to
 
                         _ ->
-                            { x = lane s - h.pos.x, y = -60 }
+                            -- go round anything in the way before heading up
+                            if abs (lane s - h.pos.x) > 4 then
+                                { x = lane s - h.pos.x, y = -4 }
+
+                            else
+                                { x = lane s - h.pos.x, y = -60 }
 
         gl =
             Vec.len goal

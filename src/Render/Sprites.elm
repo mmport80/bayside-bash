@@ -19,7 +19,7 @@ sheet has loaded, the scene draws plain shapes instead.
     ending.png   the family (16 x 24: dad, mum, C, A, each then cheering), cakes
                  (32 x 24 at y 24: lit, lit, blown out; the open door at x 96),
                  the mothership (96 x 40 at y 48, two frames) and the table front
-                 (120 x 40 at y 88).
+                 (120 x 40 at y 88), then the mothership in white at y 128.
     school.png   the teacher, 48 x 48: standing, pointing, about to throw chalk; the
                  second row in white; then the bell, 16 x 16, two frames, at y 96.
 

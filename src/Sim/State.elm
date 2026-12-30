@@ -8,6 +8,8 @@ module Sim.State exposing
     , GameEvent(..)
     , GameState
     , Hero
+    , MotherMode(..)
+    , Mothership
     , Phase(..)
     , Saucer
     , SaucerMode(..)
@@ -69,7 +71,30 @@ type alias GameState =
     , stageIndex : Int
     , saucer : Maybe Saucer
     , teacher : Maybe Teacher
+    , mothership : Maybe Mothership
     }
+
+
+{-| The mothership. phase counts from 0; age drives its sweep.
+-}
+type alias Mothership =
+    { hp : Float
+    , mode : MotherMode
+    , phase : Int
+    , timer : Int
+    , fanIn : Int
+    , ringIn : Int
+    , ring : Int
+    , flash : Int
+    , age : Int
+    }
+
+
+type MotherMode
+    = Descending
+    | Fighting
+    | Pausing
+    | Fleeing
 
 
 {-| The teacher. next is the pupil whose name she calls next.
@@ -257,6 +282,7 @@ new content seed =
     , stageIndex = 0
     , saucer = Nothing
     , teacher = Nothing
+    , mothership = Nothing
     }
 
 

@@ -11,6 +11,7 @@ module Content exposing
     , Gun
     , HeroRules
     , Inside
+    , MothershipSpec
     , Outside
     , Pattern(..)
     , Point
@@ -204,6 +205,7 @@ type alias Stage =
     , boss : Maybe BossSpec
     , saucer : Maybe SaucerSpec
     , teacher : Maybe TeacherSpec
+    , mothership : Maybe MothershipSpec
     }
 
 
@@ -280,6 +282,28 @@ type alias SaucerSpec =
     , trolleyCount : Int
     , trolleyWarn : Int
     , lanes : List Float
+    , finisherSteps : Int
+    }
+
+
+{-| The mothership over our parents' house, sweeping side to side. Each of the
+three phases starts when its share of health is gone: fans, then rings with a
+gap, then both at once, more slowly.
+-}
+type alias MothershipSpec =
+    { at : Float
+    , x : Float
+    , y : Float
+    , hp : Float
+    , w : Float
+    , h : Float
+    , sweep : Float
+    , period : Float
+    , fan : Fire
+    , ring : Fire
+    , gap : Int
+    , bothSlow : Float
+    , pause : Int
     , finisherSteps : Int
     }
 
@@ -584,6 +608,26 @@ stageDecoder =
         |> optional "boss" (D.map Just bossDecoder) Nothing
         |> optional "saucer" (D.map Just saucerDecoder) Nothing
         |> optional "teacher" (D.map Just teacherDecoder) Nothing
+        |> optional "mothership" (D.map Just mothershipDecoder) Nothing
+
+
+mothershipDecoder : Decoder MothershipSpec
+mothershipDecoder =
+    D.succeed MothershipSpec
+        |> field "at" D.float
+        |> field "x" D.float
+        |> field "y" D.float
+        |> field "hp" D.float
+        |> field "w" D.float
+        |> field "h" D.float
+        |> field "sweep" D.float
+        |> field "period" D.float
+        |> field "fan" fireDecoder
+        |> field "ring" fireDecoder
+        |> field "gap" D.int
+        |> field "bothSlow" D.float
+        |> field "pause" D.int
+        |> field "finisherSteps" D.int
 
 
 teacherDecoder : Decoder TeacherSpec

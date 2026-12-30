@@ -97,6 +97,7 @@ view sprites fx ui s =
         , train sprites s at
         , saucer sprites s at
         , teacher sprites s at
+        , mothership sprites s at
         , rescue sprites s at
         , List.concatMap (alien sprites s at) s.aliens
         , hero sprites s at
@@ -219,8 +220,8 @@ rescue sprites s at =
                     Nothing ->
                         []
 
-            else if s.content.stage.teacher /= Nothing then
-                -- A is off ringing the bell
+            else if s.content.stage.teacher /= Nothing || s.content.stage.mothership /= Nothing then
+                -- A is off ringing the bell; our parents wait at the door
                 []
 
             else
@@ -989,7 +990,8 @@ teacher sprites s at =
                     case sprites.school of
                         Just tex ->
                             [ texture []
-                                ( x - 24
+                                ( x
+                                    - 24
                                     + (if dizzy then
                                         toFloat (modBy 2 (s.tick // 6))
 
@@ -1076,6 +1078,99 @@ bossBar s =
         ++ saucerBar s
 
 
+{-| The mothership, sweeping over the roofs. It glows pink before it fires: a dot
+for a fan, a widening circle for a ring. Downed, it shakes and sinks a little.
+-}
+mothership : Sprites -> GameState -> (Vec -> ( Float, Float )) -> List Renderable
+mothership sprites s at =
+    case ( s.content.stage.mothership, s.mothership ) of
+        ( Just spec, Just m ) ->
+            let
+                box =
+                    Step.motherBox spec m
+
+                downed =
+                    m.mode == State.Fleeing
+
+                shake =
+                    if downed then
+                        toFloat (modBy 3 (s.tick // 2) - 1)
+
+                    else
+                        0
+
+                ( x, y ) =
+                    at { x = box.x + box.w / 2 + shake, y = box.y + box.h / 2 + toFloat (round (sin (toFloat s.tick / 30))) }
+
+                ( mx, my ) =
+                    ( toFloat (round x), toFloat (round (y + box.h / 2 - 2)) )
+
+                fighting =
+                    m.mode == State.Fighting
+
+                fanWarn =
+                    fighting && m.phase /= 1 && m.fanIn <= spec.fan.warn
+
+                ringWarn =
+                    fighting && m.phase /= 0 && m.ringIn <= spec.ring.warn
+
+                warnings =
+                    (if fanWarn && modBy 6 m.fanIn < 4 then
+                        [ shapes [ fill pink ] [ rect ( mx - 3, my - 1 ) 6 4 ] ]
+
+                     else
+                        []
+                    )
+                        ++ (if ringWarn then
+                                [ shapes [ stroke pink, lineWidth 1, alpha 0.7 ]
+                                    [ circle ( mx, my ) (8 + toFloat (spec.ring.warn - m.ringIn) * 0.6) ]
+                                ]
+
+                            else
+                                []
+                           )
+
+                flashing =
+                    m.flash > 0 && modBy 2 m.flash == 0
+
+                src =
+                    if flashing then
+                        { x = 0, y = 128 }
+
+                    else
+                        { x = toFloat (modBy 2 (s.tick // 20)) * 96, y = 48 }
+            in
+            case sprites.ending of
+                Just tex ->
+                    texture []
+                        ( toFloat (round x) - 48, toFloat (round y) - 22 )
+                        (Texture.sprite { x = src.x, y = src.y, width = 96, height = 40 } tex)
+                        :: warnings
+
+                Nothing ->
+                    shapes [ fill (Color.rgb255 0x9A 0x74 0xE0) ] [ rect ( x - box.w / 2, y - box.h / 2 ) box.w box.h ] :: warnings
+
+        _ ->
+            []
+
+
+motherBar : GameState -> List Renderable
+motherBar s =
+    case ( s.content.stage.mothership, s.mothership ) of
+        ( Just spec, Just m ) ->
+            if m.mode == State.Fleeing then
+                []
+
+            else
+                [ shapes [ fill (Color.rgba 0 0 0 0.5) ] [ rect ( 4, 17 ) (viewW - 8) 3 ]
+                , shapes [ fill (Color.rgb255 0x9A 0x74 0xE0) ] [ rect ( 4, 17 ) ((viewW - 8) * max 0 m.hp / spec.hp) 3 ]
+                , shapes [ fill ink ] [ rect ( 4 + (viewW - 8) / 3, 17 ) 1 3, rect ( 4 + (viewW - 8) * 2 / 3, 17 ) 1 3 ]
+                ]
+
+        _ ->
+            []
+
+
 saucerBar : GameState -> List Renderable
 saucerBar s =
     (case ( s.content.stage.saucer, s.saucer ) of
@@ -1092,6 +1187,7 @@ saucerBar s =
             []
     )
         ++ trainBar s
+        ++ motherBar s
 
 
 trainBar : GameState -> List Renderable

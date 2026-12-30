@@ -784,9 +784,11 @@ def street(stage):
             cv.rect(0, 290, W, 4, KERB)
             cv.rect(0, 296, W, 2, YELLOW)
 
-    if any(z['kind'] == 'home' for z in stage['zones']):
-        # his front path and drive
-        cv.rect(84, 3060, 24, 90, PATH[1])
+    for s in stage['solids']:
+        if s['kind'] == 'home':
+            # the front path from the door to the road
+            down = s.get('faces') == 'down'
+            cv.rect(84, s['y'] + s['h'] if down else s['y'] - 90, 24, 90, PATH[1])
 
     for s in stage['solids']:
         draw_solid(cv, s, rnd)
@@ -846,9 +848,10 @@ def draw_solid(cv, s, rnd):
         cv.rect(x, y, w, 2, ROOF[2])
         cv.rect(x + w - 30, y - 6, 10, 10, BRICK[1])
         cv.rect(x + w - 30, y - 6, 10, 2, BRICK[2])
-        cv.rect(x + 54, y, 24, 8, WALL[1])
-        cv.rect(x + 60, y + 1, 12, 7, rgb('#2a4a6a'))
-        cv.put(x + 70, y + 4, YELLOW)
+        dy = y + h - 8 if s.get('faces') == 'down' else y
+        cv.rect(x + 54, dy, 24, 8, WALL[1])
+        cv.rect(x + 60, dy + 1, 12, 7, rgb('#2a4a6a'))
+        cv.put(x + 70, dy + 4, YELLOW)
         outline_rect(cv, x, y - 6, w, h + 6)
     elif kind in ('car', 'carh'):
         shadow()
@@ -1075,7 +1078,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     hero = hero_sheet()
     aliens = aliens_sheet()
-    for n in (1, 2, 3):
+    for n in (1, 2, 3, 4):
         stage = json.loads((ROOT / 'content' / f'stage{n}.json').read_text())
         street(stage).img.save(OUT / f'street{n}.png', optimize=True)
     hero.img.save(OUT / 'hero.png')

@@ -7,7 +7,8 @@ of the family, the mothership and props. Called from sprites.py.
                                 cheering, C, C cheering, A, A cheering.
                                 row 1 (y 24), 32 x 24 cells: cake lit (two frames),
                                 cake blown out, the open door (16 x 28 at x 96).
-                                y 48: the mothership, 96 x 40, two frames.
+                                y 48: the mothership, 96 x 40, two frames;
+                                y 128: the mothership in white.
                                 y 88: the table front, 120 x 40.
 
 No house numbers, names or number plates anywhere.
@@ -162,7 +163,7 @@ def table_front(cv, ox, oy):
 
 
 def ending_sheet():
-    cv = Canvas(192, 128)
+    cv = Canvas(192, 168)
     for k, who in enumerate(('dad', 'mum', 'C')):
         adult(cv, k * 32, 0, who, False)
         adult(cv, k * 32 + 16, 0, who, True)
@@ -174,6 +175,12 @@ def ending_sheet():
     mothership(cv, 0, 48, 0)
     mothership(cv, 96, 48, 1)
     table_front(cv, 0, 88)
+    # the mothership flashing white when hit
+    mothership(cv, 0, 128, 0)
+    for j in range(128, 168):
+        for i in range(96):
+            if cv.get(i, j)[3]:
+                cv.put(i, j, WHITE)
     return cv
 
 
