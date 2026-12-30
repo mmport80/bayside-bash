@@ -333,6 +333,10 @@ suite =
                 content.stages
                     |> List.concatMap groundSpawns
                     |> Expect.equalLists []
+        , test "every attack is fair: bullets at 45 to 70 px a second, warned 0.4 s ahead" <|
+            \_ ->
+                unfair
+                    |> Expect.equalLists []
         , describe "bots"
             [ test "a bot that drinks whenever it can finishes every stage" <|
                 \_ -> Expect.equal (List.length content.stages) (finishes True)
@@ -619,3 +623,55 @@ clearShot s from to =
                 in
                 not (List.any (\b -> not b.low && p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h) s.content.stage.solids)
             )
+
+
+{-| Every bullet pattern in the content that breaks the fairness rules, by name.
+-}
+unfair : List String
+unfair =
+    let
+        a =
+            content.aliens
+
+        rules =
+            [ ( "drone", a.drone ), ( "walker", a.walker ), ( "carrier", a.carrier ), ( "turret", a.turret ), ( "trolley", a.trolley ), ( "mimic", a.mimic ), ( "pupil", a.pupil ) ]
+                |> List.filterMap (\( name, r ) -> Maybe.map (Tuple.pair name) r.fire)
+
+        bosses =
+            content.stages
+                |> List.concatMap
+                    (\st ->
+                        List.filterMap identity
+                            [ Maybe.map (\b -> ( st.name ++ " train", b.fire )) st.boss
+                            , Maybe.map (\b -> ( st.name ++ " saucer", b.ring )) st.saucer
+                            , Maybe.map (\b -> ( st.name ++ " chalk", b.chalk )) st.teacher
+                            , Maybe.map (\b -> ( st.name ++ " fans", b.fan )) st.mothership
+                            , Maybe.map (\b -> ( st.name ++ " rings", b.ring )) st.mothership
+                            ]
+                    )
+
+        badFire ( name, f ) =
+            if f.speed < 45 || f.speed > 70 || f.warn < 24 then
+                Just name
+
+            else
+                Nothing
+
+        badSpawns =
+            content.stages
+                |> List.concatMap (\st -> List.concatMap .aliens st.waves |> List.map (Tuple.pair st.name))
+                |> List.filterMap
+                    (\( name, sp ) ->
+                        case sp.bulletSpeed of
+                            Just v ->
+                                if v < 45 || v > 70 then
+                                    Just (name ++ " spawn")
+
+                                else
+                                    Nothing
+
+                            Nothing ->
+                                Nothing
+                    )
+    in
+    List.filterMap badFire (rules ++ bosses) ++ badSpawns

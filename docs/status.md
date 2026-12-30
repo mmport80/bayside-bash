@@ -62,4 +62,4 @@ gamepad, settings and saves.
   mothership, which keeps the phase he reached.
 - Aliens more than 16 px below the screen are gone, so none is left behind.
 - Every attack is within the fairness rules: bullets 45 to 70 px/s, warnings of at
-  least 0.4 s (checked by a script, not a test).
+  least 0.4 s, which a test checks.
