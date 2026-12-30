@@ -9,6 +9,8 @@ module Sim.State exposing
     , GameState
     , Hero
     , Phase(..)
+    , Saucer
+    , SaucerMode(..)
     , Saved
     , Shot
     , Stats
@@ -63,7 +65,28 @@ type alias GameState =
     , boss : Maybe Boss
     , bossDone : Bool
     , stageIndex : Int
+    , saucer : Maybe Saucer
     }
+
+
+{-| The rooftop saucer. lanes are where the next trolleys will roll.
+-}
+type alias Saucer =
+    { hp : Float
+    , mode : SaucerMode
+    , timer : Int
+    , ring : Int
+    , flash : Int
+    , lanes : List Float
+    }
+
+
+type SaucerMode
+    = Waking
+    | Ringing
+    | Lanes
+    | Resting
+    | Downed
 
 
 {-| What a knockout goes back to: the checkpoint, and the bottles drunk before it.
@@ -209,6 +232,7 @@ new content seed =
     , boss = Nothing
     , bossDone = False
     , stageIndex = 0
+    , saucer = Nothing
     }
 
 

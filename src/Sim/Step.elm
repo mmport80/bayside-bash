@@ -1,4 +1,4 @@
-module Sim.Step exposing (Input, onScreen, slowFactor, step, still)
+module Sim.Step exposing (Input, laneTop, onScreen, slowFactor, step, still)
 
 {-| One step of the rules, 1/60 of a second. Pure: the random state lives inside
 the game state, and everything the outside world needs to know comes back as events.
@@ -75,6 +75,7 @@ play input s =
         |> andThen reachCheckpoints
         |> andThen updateAliens
         |> andThen updateBoss
+        |> andThen updateSaucer
         |> andThen fireGun
         |> andThen moveShots
         |> andThen removeAliens
@@ -392,7 +393,7 @@ clearWaves s =
                     )
 
         bossAlive =
-            s.boss /= Nothing
+            s.boss /= Nothing || s.saucer /= Nothing
 
         lock =
             if List.isEmpty s.aliens && not pending && not bossAlive then
@@ -573,7 +574,12 @@ move s rules warning a =
             a.pos
 
         Trolley ->
-            { x = a.pos.x + a.dir * rules.speed / 60, y = a.pos.y }
+            -- the saucer's trolleys (dir 0) roll down towards him; the others across
+            if a.dir == 0 then
+                { x = a.pos.x, y = a.pos.y + rules.speed / 60 }
+
+            else
+                { x = a.pos.x + a.dir * rules.speed / 60, y = a.pos.y }
 
 
 fire : GameState -> Int -> Content.Fire -> Alien -> ( Alien, List Bullet )
@@ -803,18 +809,14 @@ moveShots s =
                 ( ( [], s.aliens, [] ), 0 )
                 s.shots
 
-        boss =
-            s.boss
-                |> Maybe.map
-                    (\b ->
-                        if bossDamage > 0 then
-                            { b | hp = b.hp - bossDamage, flash = 4 }
+        hurt b =
+            if bossDamage > 0 then
+                { b | hp = b.hp - bossDamage, flash = 4 }
 
-                        else
-                            b
-                    )
+            else
+                b
     in
-    ( { s | shots = List.reverse shots, aliens = aliens, boss = boss }, evs )
+    ( { s | shots = List.reverse shots, aliens = aliens, boss = Maybe.map hurt s.boss, saucer = Maybe.map hurt s.saucer }, evs )
 
 
 hitAlien : GameState -> Shot -> List Alien -> Maybe Alien
@@ -992,6 +994,7 @@ respawn s =
         , drunk = s.checkpoint.drunk
         , phase = Playing
         , boss = Nothing
+        , saucer = Nothing
     }
 
 
@@ -1050,7 +1053,7 @@ rescue s =
             s.content.stage.rescue
 
         bossBeaten =
-            s.content.stage.boss == Nothing || s.bossDone
+            (s.content.stage.boss == Nothing && s.content.stage.saucer == Nothing) || s.bossDone
 
         allDone =
             Set.size s.cleared == List.length s.content.stage.waves && List.isEmpty s.aliens && bossBeaten
@@ -1232,7 +1235,12 @@ hitsBoss s p =
             overlaps (trainBox spec b) { x = p.x, y = p.y, w = 1, h = 1 }
 
         Nothing ->
-            False
+            case activeSaucer s of
+                Just spec ->
+                    overlaps (saucerBox spec) { x = p.x, y = p.y, w = 1, h = 1 }
+
+                Nothing ->
+                    False
 
 
 byTrain : GameState -> Bool
@@ -1249,14 +1257,207 @@ byTrain s =
 -}
 bossPoint : GameState -> Vec -> Maybe Vec
 bossPoint s from =
-    activeBoss s
-        |> Maybe.map
-            (\( spec, b ) ->
-                { x = clampF (max (b.x + 6) 6) (min (b.x + spec.length - 6) (viewW - 6)) from.x, y = spec.trackY }
-            )
+    case activeBoss s of
+        Just ( spec, b ) ->
+            Just { x = clampF (max (b.x + 6) 6) (min (b.x + spec.length - 6) (viewW - 6)) from.x, y = spec.trackY }
+
+        Nothing ->
+            activeSaucer s |> Maybe.map (\spec -> { x = clampF (spec.x - spec.w / 2 + 4) (spec.x + spec.w / 2 - 4) from.x, y = spec.y + spec.h / 4 })
 
 
 targetPoints : GameState -> Vec -> List Vec
 targetPoints s from =
     (s.aliens |> List.filter (targetable s) |> List.map .pos)
         ++ (bossPoint s from |> Maybe.map List.singleton |> Maybe.withDefault [])
+
+
+
+-- THE SAUCER ON THE SHOPS' ROOF
+
+
+updateSaucer : GameState -> Out
+updateSaucer s =
+    case ( s.content.stage.saucer, s.saucer ) of
+        ( Nothing, _ ) ->
+            quiet s
+
+        ( Just spec, Nothing ) ->
+            if not s.bossDone && s.camY <= spec.at then
+                ( { s
+                    | saucer = Just { hp = spec.hp, mode = State.Waking, timer = spec.ring.warn * 2, ring = 0, flash = 0, lanes = [] }
+                    , lock = Just s.camY
+                  }
+                , [ TrainHorn ]
+                )
+
+            else
+                quiet s
+
+        ( Just spec, Just sc0 ) ->
+            let
+                sc =
+                    { sc0 | flash = max 0 (sc0.flash - 1), timer = sc0.timer - 1 }
+
+                set sc2 =
+                    { s | saucer = Just sc2 }
+
+                centre =
+                    { x = spec.x, y = spec.y }
+            in
+            if sc.hp <= 0 && sc.mode /= State.Downed then
+                ( { s | saucer = Just { sc | mode = State.Downed, hp = 0 }, bossDone = True, bullets = [], aliens = [] }
+                , [ BossStunned centre ]
+                )
+
+            else if sc.timer > 0 then
+                quiet (set sc)
+
+            else
+                case sc.mode of
+                    State.Waking ->
+                        quiet (set { sc | mode = State.Ringing, timer = spec.ring.warn + 10, ring = 0 })
+
+                    State.Ringing ->
+                        let
+                            bullets =
+                                gappedRing s spec sc |> List.take (s.content.stage.bulletCap - List.length s.bullets)
+
+                            ring =
+                                sc.ring + 1
+
+                            ( lanes, rng ) =
+                                pickLanes spec s.rng
+                        in
+                        ( { s
+                            | bullets = s.bullets ++ bullets
+                            , rng = rng
+                            , saucer =
+                                Just
+                                    (if ring >= spec.rings then
+                                        { sc | mode = State.Lanes, timer = spec.trolleyWarn, ring = 0, lanes = lanes }
+
+                                     else
+                                        { sc | timer = spec.ring.every, ring = ring }
+                                    )
+                          }
+                        , [ AlienShot { centre | y = centre.y + spec.h / 2 } ]
+                        )
+
+                    State.Lanes ->
+                        let
+                            ( trolleys, nextId ) =
+                                List.foldl
+                                    (\x ( acc, id ) ->
+                                        ( { id = id
+                                          , kind = Trolley
+                                          , pos = { x = x, y = laneTop spec }
+                                          , home = { x = x, y = laneTop spec }
+                                          , hp = s.content.aliens.trolley.hp
+                                          , fireIn = 0
+                                          , every = 0
+                                          , bulletSpeed = Nothing
+                                          , harmless = False
+                                          , wave = -1
+                                          , age = s.content.aliens.beamSteps
+                                          , flash = 0
+                                          , dir = 0
+                                          }
+                                            :: acc
+                                        , id + 1
+                                        )
+                                    )
+                                    ( [], s.nextId )
+                                    sc.lanes
+                        in
+                        ( { s | aliens = s.aliens ++ trolleys, nextId = nextId, saucer = Just { sc | mode = State.Resting, timer = spec.trolleyEvery, lanes = [] } }
+                        , [ TrainHorn ]
+                        )
+
+                    State.Resting ->
+                        quiet (set { sc | mode = State.Ringing, timer = spec.ring.warn + 10 })
+
+                    State.Downed ->
+                        quiet s
+
+
+{-| Where the saucer's trolleys start: just below the roof edge.
+-}
+laneTop : Content.SaucerSpec -> Float
+laneTop spec =
+    spec.y + spec.h / 2 + 34
+
+
+pickLanes : Content.SaucerSpec -> Int -> ( List Float, Int )
+pickLanes spec rng0 =
+    List.foldl
+        (\_ ( picked, ( left, g ) ) ->
+            let
+                ( f, g2 ) =
+                    Rng.float g
+
+                i =
+                    min (List.length left - 1) (floor (f * toFloat (List.length left)))
+            in
+            case List.drop i left of
+                x :: _ ->
+                    ( x :: picked, ( List.take i left ++ List.drop (i + 1) left, g2 ) )
+
+                [] ->
+                    ( picked, ( left, g2 ) )
+        )
+        ( [], ( spec.lanes, rng0 ) )
+        (List.range 1 spec.trolleyCount)
+        |> (\( picked, ( _, g ) ) -> ( picked, g ))
+
+
+{-| A ring with a gap. Each ring of a volley turns the gap a little further from him,
+so he has to move to find it.
+-}
+gappedRing : GameState -> Content.SaucerSpec -> State.Saucer -> List Bullet
+gappedRing s spec sc =
+    let
+        f =
+            spec.ring
+
+        from =
+            { x = spec.x, y = spec.y + spec.h / 2 }
+
+        gapAt =
+            Vec.angleOf (Vec.sub s.hero.pos from) + toFloat (modBy 3 sc.ring - 1) * 28
+
+        stepA =
+            360 / toFloat f.count
+
+        speed =
+            f.speed * slowFactor s / 60
+
+        angles =
+            List.range 0 (f.count - 1)
+                |> List.map (\i -> gapAt + stepA / 2 + toFloat i * stepA)
+                |> List.sortBy (\a -> abs (Vec.angleDiff gapAt a))
+                |> List.drop spec.gap
+    in
+    if Vec.dist from s.hero.pos > 24 then
+        List.map (\a -> { pos = from, vel = Vec.fromAngle a speed }) angles
+
+    else
+        []
+
+
+activeSaucer : GameState -> Maybe Content.SaucerSpec
+activeSaucer s =
+    case ( s.content.stage.saucer, s.saucer ) of
+        ( Just spec, Just sc ) ->
+            if sc.mode == State.Waking || sc.mode == State.Downed then
+                Nothing
+
+            else
+                Just spec
+
+        _ ->
+            Nothing
+
+
+saucerBox : Content.SaucerSpec -> Box
+saucerBox spec =
+    { x = spec.x - spec.w / 2, y = spec.y - spec.h / 2, w = spec.w, h = spec.h }

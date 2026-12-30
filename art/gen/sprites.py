@@ -489,12 +489,39 @@ def carriage(cv, ox, oy, doors_open, engine):
         cv.rect(wx, top + h, 6, 2, METAL[0])
 
 
+def saucer(cv, ox, oy, warn):
+    """64 x 32: the saucer parked on the shops' roof, legs down."""
+    cx = ox + 32
+    for lx in (cx - 20, cx + 19):
+        cv.rect(lx, oy + 20, 2, 8, SILVER[0])
+        cv.rect(lx - 2, oy + 27, 6, 2, SILVER[1])
+    cv.ellipse(cx, oy + 12, 11, 9, VIOLET[3] if warn else VIOLET[1])
+    cv.ellipse(cx - 3, oy + 9, 5, 4, VIOLET[3] if warn else VIOLET[2])
+    cv.ellipse(cx - 4, oy + 7, 2, 1.5, WHITE)
+    cv.ellipse(cx, oy + 18, 30, 6, SILVER[1])
+    cv.ellipse(cx, oy + 17, 28, 4, SILVER[2])
+    cv.ellipse(cx - 8, oy + 16, 14, 1.5, SILVER[3])
+    cv.ellipse(cx, oy + 22, 22, 2.5, SILVER[0])
+    for k in range(7):
+        x = cx - 21 + k * 7
+        cv.rect(x, oy + 19, 2, 2, EYE_WARN if warn or k % 2 == 0 else WHITE)
+    if warn:
+        cv.ellipse(cx, oy + 24, 8, 2, EYE_WARN)
+
+
 def boss_sheet():
-    cv = Canvas(64 * 3, 32 * 2)
+    cv = Canvas(64 * 5, 32 * 2)
     for col, (opened, engine) in enumerate([(False, True), (False, False), (True, False)]):
         for row in range(2):
             carriage(cv, col * 64, row * 32, opened, engine)
             outline_rect(cv, col * 64, row * 32 + 4, 64, 24)
+            if row == 1:
+                for (x, y) in silhouette(cv, col * 64, 32, 64, 32):
+                    cv.put(x, y, WHITE)
+    for col, warn in ((3, False), (4, True)):
+        for row in range(2):
+            saucer(cv, col * 64, row * 32, warn)
+            outline(cv, col * 64, row * 32, 64, 32)
             if row == 1:
                 for (x, y) in silhouette(cv, col * 64, 32, 64, 32):
                     cv.put(x, y, WHITE)

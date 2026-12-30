@@ -11,7 +11,8 @@ sheet has loaded, the scene draws plain shapes instead.
                  trolley.
     street1.png  each stage's backdrop (street1.png, street2.png, ...), 192 px wide,
                  top of the stage at the top.
-    boss.png     64 x 32 cells: engine, carriage, carriage with its doors open;
+    boss.png     64 x 32 cells: engine, carriage, carriage with its doors open, the
+                 rooftop saucer, the saucer warning;
                  the second row is the same in white.
     home.png     the ending: our parents' house at night, 192 x 400.
     room.png     the ending: the room with the cake, 192 x 400.

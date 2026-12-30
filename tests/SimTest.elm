@@ -27,7 +27,8 @@ fresh =
     State.new content 42
 
 
-{-| A state with the camera parked on an empty stretch, no waves left to come. -}
+{-| A state with the camera parked on an empty stretch, no waves left to come.
+-}
 quiet : GameState
 quiet =
     let
@@ -284,25 +285,37 @@ suite =
                     in
                     Expect.equal play play
             ]
+        , test "nothing that walks or rolls is put down inside a wall" <|
+            \_ ->
+                content.stages
+                    |> List.concatMap groundSpawns
+                    |> Expect.equalLists []
         , describe "bots"
-            [ test "a bot that drinks whenever it can finishes the stage" <|
-                \_ -> Expect.equal True (finishes True)
-            , test "a bot that never drinks finishes the stage" <|
-                \_ -> Expect.equal True (finishes False)
+            [ test "a bot that drinks whenever it can finishes every stage" <|
+                \_ -> Expect.equal (List.length content.stages) (finishes True)
+            , test "a bot that never drinks finishes every stage" <|
+                \_ -> Expect.equal (List.length content.stages) (finishes False)
             ]
         ]
 
 
-{-| Plays the stage without drawing, for at most 30 minutes of game time. -}
-finishes : Bool -> Bool
+{-| Plays every stage without drawing, for at most 30 minutes of game time, and
+says how many it finished.
+-}
+finishes : Bool -> Int
 finishes drinks =
     let
         loop n s =
             if s.phase == Cleared then
-                True
+                case State.nextStage s of
+                    Just next ->
+                        loop n next
+
+                    Nothing ->
+                        s.stageIndex + 1
 
             else if n <= 0 then
-                False
+                s.stageIndex
 
             else
                 loop (n - 1) (Tuple.first (Step.step (bot drinks s) s))
@@ -316,8 +329,13 @@ bot drinks s =
         h =
             s.hero
 
+        trolleys =
+            s.aliens
+                |> List.filter (\a -> a.kind == Trolley)
+                |> List.map (\a -> { pos = a.pos, vel = { x = 0, y = 0 } })
+
         threat =
-            s.bullets
+            (s.bullets ++ trolleys)
                 |> List.filter (\b -> Vec.dist b.pos h.pos < 40)
                 |> List.foldl
                     (\b acc ->
@@ -345,13 +363,33 @@ bot drinks s =
         goal =
             case ( bottle, s.phase ) of
                 ( Just p, _ ) ->
-                    Vec.sub p h.pos
+                    if p.y < h.pos.y - 10 && lane s /= h.pos.x then
+                        { x = lane s - h.pos.x, y = -60 }
+
+                    else
+                        Vec.sub p h.pos
 
                 ( _, Rescue p ) ->
                     Vec.sub p h.pos
 
                 _ ->
                     case ( s.lock, nearest s, s.content.stage.boss ) of
+                        ( Just _, Nothing, Nothing ) ->
+                            -- the saucer: stand between its trolley lanes, below the roof
+                            if s.saucer == Nothing then
+                                { x = 0, y = 0 }
+
+                            else
+                                let
+                                    x =
+                                        if h.pos.x < 96 then
+                                            68
+
+                                        else
+                                            124
+                                in
+                                { x = (x - h.pos.x) / 20, y = (300 - h.pos.y) / 20 }
+
                         ( Just _, Nothing, Just spec ) ->
                             -- hold the platform below the tracks, facing up
                             if h.pos.y < spec.trackY + 50 then
@@ -372,7 +410,11 @@ bot drinks s =
                                 d =
                                     Vec.len to
                             in
-                            if d > 90 then
+                            if not (clearShot s h.pos a.pos) then
+                                -- something solid in the way: step out from behind it
+                                { x = a.pos.x - h.pos.x, y = 0.3 * (a.pos.y + 80 - h.pos.y) }
+
+                            else if d > 90 then
                                 to
 
                             else if d < 60 then
@@ -388,7 +430,14 @@ bot drinks s =
             Vec.len goal
 
         v =
-            Vec.add (if gl > 1 then Vec.scale (1 / gl) goal else goal) (Vec.scale 3 threat)
+            Vec.add
+                (if gl > 1 then
+                    Vec.scale (1 / gl) goal
+
+                 else
+                    goal
+                )
+                (Vec.scale 3 threat)
 
         l =
             Vec.len v
@@ -403,7 +452,8 @@ bot drinks s =
         v
 
 
-{-| The nearest x with nothing solid in the way just ahead. -}
+{-| The nearest x with nothing solid in the way just ahead.
+-}
 lane : GameState -> Float
 lane s =
     let
@@ -413,7 +463,7 @@ lane s =
         free x =
             not
                 (List.any
-                    (\b -> not b.low && x + 6 > b.x && x - 6 < b.x + b.w && h.pos.y - 50 < b.y + b.h && h.pos.y + 10 > b.y)
+                    (\b -> x + 6 > b.x && x - 6 < b.x + b.w && h.pos.y - 50 < b.y + b.h && h.pos.y + 10 > b.y)
                     s.content.stage.solids
                 )
     in
@@ -428,6 +478,65 @@ lane s =
 nearest : GameState -> Maybe State.Alien
 nearest s =
     s.aliens
-        |> List.filter (\a -> a.age >= s.content.aliens.beamSteps && Step.onScreen s a.pos && a.kind /= Carrier || (a.kind == Carrier && Step.onScreen s a.pos))
+        |> List.filter (\a -> a.age >= s.content.aliens.beamSteps && Step.onScreen s a.pos && a.kind /= Carrier && a.kind /= Trolley || (a.kind == Carrier && Step.onScreen s a.pos))
         |> List.sortBy (\a -> Vec.dist a.pos s.hero.pos)
         |> List.head
+
+
+{-| Walkers, turret pods and trolleys whose wave puts them inside something solid.
+The camera height of a chained wave is taken from the wave it follows.
+-}
+groundSpawns : Content.Stage -> List ( String, Int, Content.Spawn )
+groundSpawns stage =
+    let
+        camOf i =
+            case List.drop i stage.waves |> List.head |> Maybe.map .trigger of
+                Just (Content.At y) ->
+                    y
+
+                Just (Content.After j) ->
+                    camOf j
+
+                Nothing ->
+                    0
+
+        inside cam sp =
+            let
+                r =
+                    Content.rulesFor sp.kind content.aliens
+
+                y =
+                    cam + sp.y
+            in
+            List.any (\b -> sp.x + r.w / 2 > b.x && sp.x - r.w / 2 < b.x + b.w && y + r.h / 2 > b.y && y - r.h / 2 < b.y + b.h) stage.solids
+    in
+    stage.waves
+        |> List.indexedMap
+            (\i w ->
+                w.aliens
+                    |> List.filter (\sp -> sp.kind /= Drone && sp.kind /= Carrier && inside (camOf i) sp)
+                    |> List.map (\sp -> ( stage.name, i, sp ))
+            )
+        |> List.concat
+
+
+{-| Nothing upright between him and the target.
+-}
+clearShot : GameState -> Vec.Vec -> Vec.Vec -> Bool
+clearShot s from to =
+    let
+        d =
+            Vec.dist from to
+
+        n =
+            max 1 (ceiling (d / 4))
+    in
+    List.range 1 n
+        |> List.all
+            (\i ->
+                let
+                    p =
+                        Vec.add from (Vec.scale (toFloat i / toFloat n) (Vec.sub to from))
+                in
+                not (List.any (\b -> not b.low && p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h) s.content.stage.solids)
+            )

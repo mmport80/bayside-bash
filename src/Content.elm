@@ -15,6 +15,7 @@ module Content exposing
     , Pattern(..)
     , Point
     , Rescue
+    , SaucerSpec
     , ShotSpec
     , Solid
     , Spawn
@@ -194,6 +195,7 @@ type alias Stage =
     , waves : List Wave
     , rescue : Rescue
     , boss : Maybe BossSpec
+    , saucer : Maybe SaucerSpec
     }
 
 
@@ -249,6 +251,27 @@ type alias BossSpec =
     , stopSteps : Int
     , doors : List Float
     , fire : Fire
+    , finisherSteps : Int
+    }
+
+
+{-| The saucer parked on the shops' roof: rings with a gap, then trolleys sent
+rolling down lanes that flash first.
+-}
+type alias SaucerSpec =
+    { at : Float
+    , x : Float
+    , y : Float
+    , hp : Float
+    , w : Float
+    , h : Float
+    , ring : Fire
+    , gap : Int
+    , rings : Int
+    , trolleyEvery : Int
+    , trolleyCount : Int
+    , trolleyWarn : Int
+    , lanes : List Float
     , finisherSteps : Int
     }
 
@@ -517,6 +540,26 @@ stageDecoder =
                 (D.field "to" D.float)
             )
         |> optional "boss" (D.map Just bossDecoder) Nothing
+        |> optional "saucer" (D.map Just saucerDecoder) Nothing
+
+
+saucerDecoder : Decoder SaucerSpec
+saucerDecoder =
+    D.succeed SaucerSpec
+        |> field "at" D.float
+        |> field "x" D.float
+        |> field "y" D.float
+        |> field "hp" D.float
+        |> field "w" D.float
+        |> field "h" D.float
+        |> field "ring" fireDecoder
+        |> field "gap" D.int
+        |> field "rings" D.int
+        |> andMap (D.at [ "trolleys", "every" ] D.int)
+        |> andMap (D.at [ "trolleys", "count" ] D.int)
+        |> andMap (D.at [ "trolleys", "warn" ] D.int)
+        |> andMap (D.at [ "trolleys", "lanes" ] (D.list D.float))
+        |> field "finisherSteps" D.int
 
 
 bossDecoder : Decoder BossSpec

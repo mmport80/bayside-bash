@@ -16,6 +16,7 @@ import Fx exposing (Fx)
 import Render.Font as Font
 import Render.Sprites exposing (Sprites)
 import Sim.State as State exposing (Alien, GameState, Phase(..), viewH, viewW)
+import Sim.Step as Step
 import Sim.Vec exposing (Vec)
 
 
@@ -94,6 +95,7 @@ view sprites fx ui s =
         [ [ background sprites s cam ( sx, sy ) ]
         , bottles sprites s at
         , train sprites s at
+        , saucer sprites s at
         , rescue sprites s at
         , List.concatMap (alien sprites s at) s.aliens
         , hero sprites s at
@@ -181,12 +183,20 @@ rescue sprites s at =
                     else
                         1
             in
-            case sprites.aliens of
-                Just tex ->
-                    [ texture [] ( x - 12, y - 12 + wobble ) (cell 24 24 1 4 tex) ]
+            if s.content.stage.rescue.who == "J" then
+                case sprites.aliens of
+                    Just tex ->
+                        [ texture [] ( x - 12, y - 12 + wobble ) (cell 24 24 1 4 tex) ]
 
-                Nothing ->
-                    [ shapes [ stroke goo ] [ circle ( x, y ) 11 ] ]
+                    Nothing ->
+                        [ shapes [ stroke goo ] [ circle ( x, y ) 11 ] ]
+
+            else
+                shapes [ fill (Color.rgba 0.65 0.95 0.24 0.22) ] [ circle ( x, y + wobble ) 14 ]
+                    :: family sprites s.content.stage.rescue.who False ( x, y + wobble + 12 )
+                    ++ [ shapes [ stroke goo, lineWidth 1 ] [ circle ( x, y + wobble ) 14 ]
+                       , shapes [ fill (Color.rgb255 0xE2 0xFF 0x9C) ] [ rect ( x - 8, y + wobble - 9 ) 2 2 ]
+                       ]
     in
     case s.phase of
         Rescue p ->
@@ -200,14 +210,45 @@ rescue sprites s at =
                 ( x, y ) =
                     at p
             in
-            case sprites.aliens of
-                Just tex ->
-                    [ texture [] ( x - 12 + 14, y - 12 - toFloat (modBy 20 n // 10) ) (cell 24 24 2 4 tex) ]
+            if s.content.stage.rescue.who == "J" then
+                case sprites.aliens of
+                    Just tex ->
+                        [ texture [] ( x - 12 + 14, y - 12 - toFloat (modBy 20 n // 10) ) (cell 24 24 2 4 tex) ]
 
-                Nothing ->
-                    []
+                    Nothing ->
+                        []
+
+            else
+                family sprites s.content.stage.rescue.who True ( x + 14, y + 10 - toFloat (modBy 20 n // 10) )
 
         _ ->
+            []
+
+
+{-| C or A from the ending sheet, feet at the point.
+-}
+family : Sprites -> String -> Bool -> ( Float, Float ) -> List Renderable
+family sprites who cheer ( x, y ) =
+    let
+        col =
+            (if who == "C" then
+                4
+
+             else
+                6
+            )
+                + (if cheer then
+                    1
+
+                   else
+                    0
+                  )
+    in
+    case sprites.ending of
+        Just tex ->
+            [ texture [] ( toFloat (round x - 8), toFloat (round y - 24) ) (cell 16 24 col 0 tex) ]
+
+        Nothing ->
             []
 
 
@@ -754,8 +795,127 @@ finisher sprites s spec at =
             []
 
 
+saucer : Sprites -> GameState -> (Vec -> ( Float, Float )) -> List Renderable
+saucer sprites s at =
+    case ( s.content.stage.saucer, s.saucer ) of
+        ( Just spec, Just sc ) ->
+            let
+                total =
+                    toFloat spec.finisherSteps
+
+                -- C's trolleys knock it off the roof
+                k =
+                    case s.phase of
+                        Freed n ->
+                            (total - toFloat n) / total
+
+                        Cleared ->
+                            1
+
+                        _ ->
+                            0
+
+                knocked =
+                    max 0 (k - 0.55)
+
+                bob =
+                    if sc.mode == State.Downed then
+                        toFloat (modBy 2 (s.tick // 4))
+
+                    else
+                        toFloat (round (sin (toFloat s.tick / 25)))
+
+                ( x, y ) =
+                    at { x = spec.x + knocked * 120, y = spec.y - 4 + bob - knocked * knocked * 900 }
+
+                warning =
+                    sc.mode == State.Ringing && sc.timer <= spec.ring.warn
+
+                col =
+                    if warning then
+                        4
+
+                    else
+                        3
+
+                row =
+                    if sc.flash > 0 && modBy 2 sc.flash == 0 then
+                        1
+
+                    else
+                        0
+
+                lanes =
+                    if sc.mode == State.Lanes && modBy 10 sc.timer < 6 then
+                        List.concatMap
+                            (\lx ->
+                                let
+                                    ( px_, py ) =
+                                        at { x = lx, y = Step.laneTop spec }
+                                in
+                                [ shapes [ fill (Color.rgb255 0xF8 0xD8 0x78) ]
+                                    [ rect ( px_ - 5, py - 4 ) 10 2, rect ( px_ - 3, py - 2 ) 6 2, rect ( px_ - 1, py ) 2 2 ]
+                                ]
+                            )
+                            sc.lanes
+
+                    else
+                        []
+
+                cart i =
+                    let
+                        ( tx, ty ) =
+                            at { x = spec.x - 34, y = Step.laneTop spec + 260 - k * 300 + toFloat i * 11 }
+                    in
+                    case sprites.aliens of
+                        Just tex ->
+                            [ texture [] ( tx - 12, ty - 12 ) (cell 24 24 (modBy 2 (s.tick // 4)) 6 tex) ]
+
+                        Nothing ->
+                            []
+
+                finisherRow =
+                    case s.phase of
+                        Freed _ ->
+                            List.concatMap cart (List.range 0 5)
+
+                        _ ->
+                            []
+            in
+            (case sprites.boss of
+                Just tex ->
+                    [ texture [] ( x - 32, y - 16 ) (cell 64 32 col row tex) ]
+
+                Nothing ->
+                    [ shapes [ fill (Color.rgb255 0x8A 0x90 0xA4) ] [ rect ( x - spec.w / 2, y - spec.h / 2 ) spec.w spec.h ] ]
+            )
+                ++ lanes
+                ++ finisherRow
+
+        _ ->
+            []
+
+
 bossBar : GameState -> List Renderable
 bossBar s =
+    (case ( s.content.stage.saucer, s.saucer ) of
+        ( Just spec, Just sc ) ->
+            if sc.mode == State.Downed then
+                []
+
+            else
+                [ shapes [ fill (Color.rgba 0 0 0 0.5) ] [ rect ( 4, 17 ) (viewW - 8) 3 ]
+                , shapes [ fill (Color.rgb255 0x9A 0x74 0xE0) ] [ rect ( 4, 17 ) ((viewW - 8) * max 0 sc.hp / spec.hp) 3 ]
+                ]
+
+        _ ->
+            []
+    )
+        ++ trainBar s
+
+
+trainBar : GameState -> List Renderable
+trainBar s =
     case ( s.content.stage.boss, s.boss ) of
         ( Just spec, Just b ) ->
             if b.mode == State.Stunned then
