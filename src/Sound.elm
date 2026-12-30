@@ -138,6 +138,9 @@ cue ev =
         BossStunned _ ->
             [ sfx "stunned" 0, musicCue -1 ]
 
+        MimicWoke _ ->
+            [ sfx "surprise" 0 ]
+
         Whistle ->
             [ sfx "whistle" 0 ]
 

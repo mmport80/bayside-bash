@@ -39,6 +39,12 @@ whistle every 20 s once bullets are about, and a toy train runs across just abov
 him, sweeping them up. In stage 3 C saves him from one knockout, leaving him on 4
 hits. In stage 4 A points at sleeping mimics within 120 px.
 
+Sound and settings (30 Dec): a tune per stage, from Am in the afternoon to Cm at
+night, and a faster one for every boss fight, each with one layer per hit. Effects
+for J's whistle, C's save and a waking mimic. The pause screen switches music and
+sound on and off; the settings and the stage reached are kept in localStorage, so the
+title offers to go on from the last stage (or start again). The ending clears it.
+
 Not built yet: hard mode,
 gamepad, settings and saves.
 
@@ -55,3 +61,5 @@ gamepad, settings and saves.
 - A knockout in a boss fight starts the boss again at full health, except the
   mothership, which keeps the phase he reached.
 - Aliens more than 16 px below the screen are gone, so none is left behind.
+- Every attack is within the fairness rules: bullets 45 to 70 px/s, warnings of at
+  least 0.4 s (checked by a script, not a test).

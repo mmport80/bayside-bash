@@ -479,11 +479,18 @@ updateAliens s =
                     in
                     ( a2 :: acc
                     , newBullets ++ bs
-                    , if List.isEmpty newBullets then
-                        es
+                    , (if a2.revealed && not a.revealed then
+                        [ MimicWoke a2.pos ]
 
-                      else
-                        AlienShot a2.pos :: es
+                       else
+                        []
+                      )
+                        ++ (if List.isEmpty newBullets then
+                                es
+
+                            else
+                                AlienShot a2.pos :: es
+                           )
                     )
                 )
                 ( [], s.bullets, [] )

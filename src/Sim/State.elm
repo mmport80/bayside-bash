@@ -254,6 +254,7 @@ type GameEvent
     | TrainHorn
     | BossStunned Vec
     | Whistle
+    | MimicWoke Vec
     | SavedByC Vec
 
 

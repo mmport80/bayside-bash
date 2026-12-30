@@ -263,6 +263,10 @@ function sfx(name, lvl) {
       noise({ at, dur: 0.6, vol: 0.5, freq: 2500, to: 150, out })
       for (let k = 0; k < 16; k++) noise({ at: at + 0.4 + k * 0.06, dur: 0.05, vol: 0.25, filter: 'bandpass', freq: 1600, out })
       break
+    case 'surprise':
+      tone({ duty: 0.25, freq: 300, to: 1200, at, dur: 0.12, vol: 0.18, out })
+      tone({ duty: 0.5, freq: 1200, to: 900, at: at + 0.12, dur: 0.1, vol: 0.12, out })
+      break
     case 'whistle':
       ;[0, 0.18].forEach((d) => {
         tone({ type: 'sine', freq: 2100, to: 2300, at: at + d, dur: 0.14, vol: 0.12, out })
