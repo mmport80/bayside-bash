@@ -9,6 +9,7 @@ module Content exposing
     , Ending
     , Fire
     , Gun
+    , Helpers
     , HeroRules
     , Inside
     , MothershipSpec
@@ -122,6 +123,18 @@ type alias HeroRules =
     , burstGap : Int
     , knockoutSteps : Int
     , guns : List Gun
+    , helpers : Helpers
+    }
+
+
+{-| J's toy train sweeps the bullets in its path; A points at mimics within range.
+-}
+type alias Helpers =
+    { trainEvery : Int
+    , trainSpeed : Float
+    , trainReach : Float
+    , trainLength : Float
+    , pointRange : Float
     }
 
 
@@ -474,6 +487,14 @@ heroDecoder =
         |> field "burstGap" D.int
         |> field "knockoutSteps" D.int
         |> field "guns" (D.list gunDecoder)
+        |> field "helpers"
+            (D.map5 Helpers
+                (D.field "trainEvery" D.int)
+                (D.field "trainSpeed" D.float)
+                (D.field "trainReach" D.float)
+                (D.field "trainLength" D.float)
+                (D.field "pointRange" D.float)
+            )
 
 
 gunDecoder : Decoder Gun

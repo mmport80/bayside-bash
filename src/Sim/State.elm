@@ -19,6 +19,7 @@ module Sim.State exposing
     , Teacher
     , TeacherMode(..)
     , gun
+    , helper
     , new
     , nextStage
     , placedBottles
@@ -72,6 +73,9 @@ type alias GameState =
     , saucer : Maybe Saucer
     , teacher : Maybe Teacher
     , mothership : Maybe Mothership
+    , toyTrain : Maybe Vec
+    , trainIn : Int
+    , saved : Bool
     }
 
 
@@ -248,6 +252,8 @@ type GameEvent
     | StageCleared
     | TrainHorn
     | BossStunned Vec
+    | Whistle
+    | SavedByC Vec
 
 
 new : Content -> Int -> GameState
@@ -283,6 +289,9 @@ new content seed =
     , saucer = Nothing
     , teacher = Nothing
     , mothership = Nothing
+    , toyTrain = Nothing
+    , trainIn = content.hero.helpers.trainEvery
+    , saved = False
     }
 
 
@@ -313,6 +322,24 @@ nextStage s =
                     , hero = { h | hits = s.hero.hits }
                 }
             )
+
+
+{-| Who walks with him: whoever was freed in the stage before.
+-}
+helper : GameState -> String
+helper s =
+    case s.stageIndex of
+        1 ->
+            "J"
+
+        2 ->
+            "C"
+
+        3 ->
+            "A"
+
+        _ ->
+            ""
 
 
 gun : GameState -> Gun

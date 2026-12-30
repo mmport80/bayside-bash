@@ -82,6 +82,7 @@ play input s =
         |> andThen moveShots
         |> andThen removeAliens
         |> andThen moveBullets
+        |> andThen toyTrain
         |> andThen hurtHero
         |> andThen drinkBottles
         |> andThen ageDropped
@@ -967,7 +968,18 @@ hurtHero s =
             hits =
                 h.hits + 1
         in
-        if hits >= r.knockoutHits then
+        if hits >= r.knockoutHits && State.helper s == "C" && not s.saved then
+            -- C steps in: no knockout, and he keeps the best gun
+            ( { s
+                | hero = { h | hits = r.knockoutHits - 1, safeFor = r.safeSteps * 2, burst = r.burstVolleys, cooldown = 0 }
+                , freeze = r.freezeSteps
+                , bullets = List.filter (\b -> Vec.dist b.pos h.pos > r.popRadius * 2) s.bullets
+                , saved = True
+              }
+            , [ SavedByC h.pos ]
+            )
+
+        else if hits >= r.knockoutHits then
             let
                 st =
                     s.stats
@@ -1044,7 +1056,57 @@ respawn s =
         , saucer = Nothing
         , teacher = Nothing
         , mothership = Maybe.map2 keepPhase stage.mothership s.mothership
+        , toyTrain = Nothing
+        , trainIn = s.content.hero.helpers.trainEvery
     }
+
+
+{-| J blows his whistle every so often, once there are bullets about, and his toy
+train runs across the screen just above him, sweeping up the bullets in its way.
+-}
+toyTrain : GameState -> Out
+toyTrain s =
+    let
+        r =
+            s.content.hero.helpers
+    in
+    if State.helper s /= "J" || s.phase /= Playing then
+        quiet s
+
+    else
+        case s.toyTrain of
+            Nothing ->
+                if s.trainIn > 0 then
+                    quiet { s | trainIn = s.trainIn - 1 }
+
+                else if List.isEmpty s.bullets then
+                    quiet s
+
+                else
+                    ( { s | toyTrain = Just { x = -4, y = clampF (s.camY + 40) (s.camY + viewH - 20) (s.hero.pos.y - 34) } }, [ Whistle ] )
+
+            Just p0 ->
+                let
+                    p =
+                        { p0 | x = p0.x + r.trainSpeed }
+
+                    swept b =
+                        abs (b.pos.y - p.y) < r.trainReach && b.pos.x < p.x + 4 && b.pos.x > p.x - r.trainLength
+
+                    ( gone, kept ) =
+                        List.partition swept s.bullets
+                in
+                if p.x - r.trainLength > viewW then
+                    quiet { s | toyTrain = Nothing, trainIn = r.trainEvery }
+
+                else
+                    ( { s | toyTrain = Just p, bullets = kept }
+                    , if List.isEmpty gone then
+                        []
+
+                      else
+                        [ BulletsPopped (List.map .pos gone) ]
+                    )
 
 
 {-| After a knockout the mothership waits above the roofs with the health its

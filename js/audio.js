@@ -225,6 +225,15 @@ function sfx(name, lvl) {
       noise({ at, dur: 0.6, vol: 0.5, freq: 2500, to: 150, out })
       for (let k = 0; k < 16; k++) noise({ at: at + 0.4 + k * 0.06, dur: 0.05, vol: 0.25, filter: 'bandpass', freq: 1600, out })
       break
+    case 'whistle':
+      ;[0, 0.18].forEach((d) => {
+        tone({ type: 'sine', freq: 2100, to: 2300, at: at + d, dur: 0.14, vol: 0.12, out })
+        tone({ type: 'sine', freq: 2600, at: at + d, dur: 0.14, vol: 0.06, out })
+      })
+      break
+    case 'save':
+      ;[60, 64, 67, 72].forEach((n, k) => tone({ type: 'triangle', freq: hz(n), at: at + k * 0.07, dur: 0.16, vol: 0.2, out }))
+      break
     case 'ufo':
       for (let k = 0; k < 6; k++) tone({ type: 'sine', freq: 90, to: 120, at: at + k * 0.5, dur: 0.5, vol: 0.12, out })
       break

@@ -100,7 +100,10 @@ view sprites fx ui s =
         , mothership sprites s at
         , rescue sprites s at
         , List.concatMap (alien sprites s at) s.aliens
+        , helper sprites s at
         , hero sprites s at
+        , toyTrain s at
+        , pointers s at
         , shots s at
         , bullets s at
         , effects fx at
@@ -229,6 +232,106 @@ rescue sprites s at =
 
         _ ->
             []
+
+
+{-| Whoever was freed last walks beside him.
+-}
+helper : Sprites -> GameState -> (Vec -> ( Float, Float )) -> List Renderable
+helper sprites s at =
+    let
+        who =
+            State.helper s
+
+        ( x, y ) =
+            at { x = s.hero.pos.x - 14, y = s.hero.pos.y }
+
+        step =
+            if s.hero.moving && modBy 16 s.tick < 8 then
+                1
+
+            else
+                0
+    in
+    if s.knockout > 0 || who == "" then
+        []
+
+    else if who == "J" then
+        case sprites.aliens of
+            Just tex ->
+                [ texture [] ( toFloat (round x) - 12, toFloat (round y) - 8 - step ) (cell 24 24 2 4 tex) ]
+
+            Nothing ->
+                []
+
+    else
+        family sprites who False ( x, y + 12 - step )
+
+
+{-| J's toy train: an engine and two carriages, running left to right.
+-}
+toyTrain : GameState -> (Vec -> ( Float, Float )) -> List Renderable
+toyTrain s at =
+    case s.toyTrain of
+        Just p ->
+            let
+                ( x, y ) =
+                    at p
+
+                fx =
+                    toFloat (round x)
+
+                fy =
+                    toFloat (round y)
+
+                wheels ox =
+                    [ rect ( ox + 1, fy + 3 ) 2 2, rect ( ox + 8, fy + 3 ) 2 2 ]
+            in
+            [ shapes [ fill ink ] [ rect ( fx - 41, fy - 5 ) 42 9 ]
+            , shapes [ fill (Color.rgb255 0x3A 0x6E 0xD8) ] [ rect ( fx - 40, fy - 4 ) 11 6 ]
+            , shapes [ fill (Color.rgb255 0xF0 0xC0 0x30) ] [ rect ( fx - 27, fy - 4 ) 11 6 ]
+            , shapes [ fill (Color.rgb255 0xE0 0x3A 0x2E) ] [ rect ( fx - 14, fy - 4 ) 14 6, rect ( fx - 4, fy - 8 ) 3 4 ]
+            , shapes [ fill (Color.rgb255 0xF8 0xF0 0xD8) ] [ rect ( fx - 12, fy - 3 ) 3 2 ]
+            , shapes [ fill ink ] (wheels (fx - 40) ++ wheels (fx - 27) ++ wheels (fx - 13))
+            ]
+                ++ (if modBy 12 s.tick < 6 then
+                        [ shapes [ fill (Color.rgba 1 1 1 0.6) ] [ circle ( fx - 3, fy - 11 ) 2 ] ]
+
+                    else
+                        []
+                   )
+
+        Nothing ->
+            []
+
+
+{-| A points at the mimics near him that haven't woken yet.
+-}
+pointers : GameState -> (Vec -> ( Float, Float )) -> List Renderable
+pointers s at =
+    if State.helper s /= "A" then
+        []
+
+    else
+        s.aliens
+            |> List.filter (\a -> a.kind == Mimic && not a.revealed && Step.onScreen s a.pos && Sim.Vec.dist a.pos s.hero.pos < s.content.hero.helpers.pointRange)
+            |> List.map
+                (\a ->
+                    let
+                        ( x, y ) =
+                            at a.pos
+
+                        bob =
+                            toFloat (modBy 2 (s.tick // 12))
+
+                        tx =
+                            toFloat (round x)
+
+                        ty =
+                            toFloat (round y) - 18 + bob
+                    in
+                    shapes [ fill (Color.rgb255 0xF8 0xF0 0xD8) ]
+                        [ rect ( tx - 3, ty ) 7 2, rect ( tx - 2, ty + 2 ) 5 1, rect ( tx - 1, ty + 3 ) 3 1, rect ( tx, ty + 4 ) 1 1 ]
+                )
 
 
 {-| C or A from the ending sheet, feet at the point.

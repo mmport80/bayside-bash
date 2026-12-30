@@ -34,7 +34,12 @@ our parents' roof in three phases (fans, rings with a gap, then both more slowly
 clearing bullets between them; then the ending's shout is the finisher. A knockout
 keeps the phase he reached. Both bots finish all four stages.
 
-Not built yet: helpers, the mothership fight, hard mode,
+Helpers (30 Dec): whoever was freed last walks beside him. In stage 2 J blows his
+whistle every 20 s once bullets are about, and a toy train runs across just above
+him, sweeping them up. In stage 3 C saves him from one knockout, leaving him on 4
+hits. In stage 4 A points at sleeping mimics within 120 px.
+
+Not built yet: the mothership fight, hard mode,
 gamepad, settings and saves.
 
 ## Where the code differs from the doc

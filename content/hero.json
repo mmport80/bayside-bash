@@ -19,6 +19,7 @@
   "burstVolleys": 3,
   "burstGap": 4,
   "knockoutSteps": 120,
+  "helpers": { "trainEvery": 1200, "trainSpeed": 2.5, "trainReach": 14, "trainLength": 40, "pointRange": 120 },
   "guns": [
     { "name": "Single", "interval": 12, "pierce": false, "homing": false,
       "shots": [ { "angle": 0, "offset": 0, "damage": 1 } ] },

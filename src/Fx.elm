@@ -141,6 +141,9 @@ one ev fx =
         BossStunned p ->
             burst 30 [ alienPurple, spark, goo ] 2.4 0.03 p { fx | shake = 16 }
 
+        SavedByC p ->
+            burst 24 [ water, spark, goo ] 2 0.04 p { fx | shake = 10, rings = { pos = p, radius = 4, grow = 2.5, life = 18, colour = water } :: fx.rings }
+
         Freeing p ->
             burst 30 [ spark, water, goo, alienPurple ] 2 0.03 p fx
 

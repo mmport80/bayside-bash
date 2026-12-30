@@ -124,6 +124,12 @@ cue ev =
         BossStunned _ ->
             [ sfx "stunned" 0, musicCue -1 ]
 
+        Whistle ->
+            [ sfx "whistle" 0 ]
+
+        SavedByC _ ->
+            [ sfx "save" 0, musicCue 4 ]
+
 
 {-| One of each cue per frame is plenty.
 -}

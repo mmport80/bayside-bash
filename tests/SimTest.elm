@@ -76,7 +76,48 @@ drone s x y =
 suite : Test
 suite =
     describe "the rules"
-        [ describe "hits"
+        [ describe "helpers"
+            [ test "C saves him from one knockout in stage 3, leaving him on 4 hits" <|
+                \_ ->
+                    let
+                        inStage3 =
+                            { quiet | stageIndex = 2 } |> withHero (\h -> { h | hits = 4 })
+
+                        ( s, evs ) =
+                            Step.step Step.still (bulletOnHim inStage3)
+
+                        ( s2, _ ) =
+                            Step.step Step.still (bulletOnHim (withHero (\h -> { h | safeFor = 0 }) { s | freeze = 0 }))
+                    in
+                    Expect.all
+                        [ \_ -> Expect.equal 4 s.hero.hits
+                        , \_ -> Expect.equal 0 s.knockout
+                        , \_ -> Expect.equal True (List.member (SavedByC quiet.hero.pos) evs)
+                        , \_ -> Expect.equal True (s2.knockout > 0)
+                        ]
+                        ()
+            , test "J's toy train sweeps up the bullets in its way" <|
+                \_ ->
+                    let
+                        p =
+                            quiet.hero.pos
+
+                        far =
+                            { pos = { x = 150, y = p.y - 34 }, vel = { x = 0, y = 0 } }
+
+                        start =
+                            { quiet | stageIndex = 1, trainIn = 0, bullets = [ far ] }
+
+                        ( s, evs ) =
+                            run 90 Step.still start
+                    in
+                    Expect.all
+                        [ \_ -> Expect.equal True (List.member Whistle evs)
+                        , \_ -> Expect.equal [] s.bullets
+                        ]
+                        ()
+            ]
+        , describe "hits"
             [ test "a hit makes the gun better and freezes the game" <|
                 \_ ->
                     let
@@ -438,13 +479,9 @@ bot drinks s =
                             if not (clearShot s h.pos a.pos) then
                                 -- something solid in the way: step out from behind it
                                 { x =
-                                    if abs (a.pos.x - h.pos.x) < 24 then
-                                        -- straight behind it: go round towards the middle
-                                        if h.pos.x < 96 then
-                                            30
-
-                                        else
-                                            -30
+                                    -- go round towards the middle, where the gaps are
+                                    if abs (96 - h.pos.x) > 12 then
+                                        96 - h.pos.x
 
                                     else
                                         a.pos.x - h.pos.x
