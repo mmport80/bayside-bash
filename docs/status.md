@@ -21,7 +21,14 @@ bullets both ways, and the saucer on the shops' roof (rings with a gap that move
 then trolleys down lanes that flash first). C floats down in a bubble and sends a
 row of trolleys up to knock it off the roof. Both bots finish both stages.
 
-Not built yet: mimics, helpers, stages 3 and 4, the mothership fight, hard mode,
+Stage 3 (30 Dec): the shops to the school at dusk, detours round piles of cars,
+mimics (a dead alien that twitches, then wakes within 60 px with a burst of 5), and
+the teacher in the school yard. She calls the roll: one pupil at a time fires a fan,
+faster as she tires, then she throws chalk. Pupils block his shots, so he shoots
+through the gaps. A floats down and rings the bell, and the pupils stampede her off.
+Both bots finish all three stages.
+
+Not built yet: helpers, stage 4, the mothership fight, hard mode,
 gamepad, settings and saves.
 
 ## Where the code differs from the doc
@@ -29,8 +36,9 @@ gamepad, settings and saves.
 - The train is hit at its open doors only; a stun ends the fight, then J's bubble appears.
 - Aliens beam down over half a second before they can shoot or be shot.
 - A fire is cancelled, not delayed, if he is within 24 px or the bullet cap is reached.
-- The ending follows the last finished stage (now stage 2), as the schedule allows,
+- The ending follows the last finished stage (now stage 3), as the schedule allows,
   and all the family is there.
 - Credits run over the stage 1 street; the results come after them.
 - The saucer's trolleys roll straight down; the car park's roll across.
 - He keeps his goo from one stage to the next.
+- A knockout in a boss fight starts the boss again at full health.
