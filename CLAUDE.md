@@ -17,7 +17,7 @@ the code differs from the doc.
 
 - Elm 0.19.1 for all rules, state and screens; `joakin/elm-canvas` for drawing.
 - A thin JS layer (`js/`) for Web Audio and vibration only, talking through ports.
-- Vite with `vite-plugin-elm` and `vite-plugin-pwa`; deployed to GitHub Pages from `main`.
+- Vite with `vite-plugin-elm` and `vite-plugin-pwa`; deployed to GitHub Pages from `main` (the workflow only builds; run `npm test` before pushing).
 - Placeholder art from `art/gen/sprites.py` (Pillow), written to `public/sprites/`.
 
 ## Rules for this codebase
@@ -32,7 +32,7 @@ the code differs from the doc.
   `#A6F23C`, bottles cyan `#3FD9FF`. Nothing else may use them. Street colours stay muted.
 - Upright scenery is solid and outlined; anything walkable is drawn flat.
 - No accounts, servers, analytics or network calls. The game can't be lost.
-- Privacy: the repo is private, but the Pages site is public to anyone with the link.
+- Privacy: the design asks for a private repo, but it is public for now; the Pages site is public to anyone with the link either way.
   Family appear by initial only (J, C, A); no house numbers, plates or full addresses.
 
 ## Working here
