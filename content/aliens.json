@@ -1,0 +1,10 @@
+{
+  "beamSteps": 30,
+  "quietHelp": { "after": 3, "step": 0.1, "floor": 0.7 },
+  "drone": { "hp": 3, "w": 14, "h": 12, "speed": 0, "drift": 24, "driftPeriod": 240,
+    "fire": { "pattern": "aimed", "every": 120, "warn": 24, "count": 1, "spread": 0, "speed": 60 } },
+  "walker": { "hp": 6, "w": 14, "h": 14, "speed": 18, "drift": 0, "driftPeriod": 1,
+    "fire": { "pattern": "fan", "every": 150, "warn": 30, "count": 3, "spread": 20, "speed": 50 } },
+  "carrier": { "hp": 10, "w": 22, "h": 12, "speed": 30, "drift": 0, "driftPeriod": 1,
+    "fire": null }
+}

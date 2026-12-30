@@ -1,0 +1,195 @@
+module Sim.State exposing
+    ( Alien
+    , Bullet
+    , Debug
+    , Dropped
+    , GameEvent(..)
+    , GameState
+    , Hero
+    , Phase(..)
+    , Saved
+    , Shot
+    , Stats
+    , gun
+    , new
+    , placedBottles
+    , viewH
+    , viewW
+    )
+
+import Array exposing (Array)
+import Content exposing (AlienKind, Content, Gun)
+import Dict exposing (Dict)
+import Set exposing (Set)
+import Sim.Rng as Rng
+import Sim.Vec exposing (Vec)
+
+
+viewW : Float
+viewW =
+    192
+
+
+viewH : Float
+viewH =
+    400
+
+
+type alias GameState =
+    { content : Content
+    , rng : Int
+    , tick : Int
+    , hero : Hero
+    , shots : List Shot
+    , bullets : List Bullet
+    , aliens : List Alien
+    , dropped : List Dropped
+    , drunk : Set Int
+    , fired : Set Int
+    , cleared : Set Int
+    , camY : Float
+    , lock : Maybe Float
+    , freeze : Int
+    , knockout : Int
+    , checkpoint : Saved
+    , koCounts : Dict Int Int
+    , phase : Phase
+    , stats : Stats
+    , nextId : Int
+    , debug : Debug
+    }
+
+
+{-| What a knockout goes back to: the checkpoint, and the bottles drunk before it. -}
+type alias Saved =
+    { index : Int, drunk : Set Int }
+
+
+type Phase
+    = Playing
+    | Rescue Vec
+    | Freed Int
+    | Cleared
+
+
+type alias Hero =
+    { pos : Vec
+    , hits : Int
+    , safeFor : Int
+    , cooldown : Int
+    , facing : Int
+    , burst : Int
+    , moving : Bool
+    , walk : Int
+    }
+
+
+type alias Shot =
+    { pos : Vec
+    , vel : Vec
+    , damage : Float
+    , pierce : Bool
+    , homing : Bool
+    , hit : List Int
+    , level : Int
+    }
+
+
+type alias Bullet =
+    { pos : Vec, vel : Vec }
+
+
+type alias Alien =
+    { id : Int
+    , kind : AlienKind
+    , pos : Vec
+    , home : Vec
+    , hp : Float
+    , fireIn : Int
+    , every : Int
+    , bulletSpeed : Maybe Float
+    , harmless : Bool
+    , wave : Int
+    , age : Int
+    , flash : Int
+    , dir : Float
+    }
+
+
+type alias Dropped =
+    { pos : Vec, life : Int }
+
+
+type alias Stats =
+    { steps : Int
+    , levelSteps : Array Int
+    , knockouts : Int
+    , drinks : Int
+    }
+
+
+type alias Debug =
+    { aimHelp : Bool, stepBack : Bool, invincible : Bool }
+
+
+type GameEvent
+    = Fired Int
+    | HeroHit Int Vec
+    | KnockedOut Vec
+    | Respawned
+    | BottleDrunk Vec
+    | AlienDown AlienKind Vec
+    | AlienHurt Vec
+    | Clink Vec
+    | AlienShot Vec
+    | BulletsPopped (List Vec)
+    | BottleDropped Vec
+    | Beamed Vec
+    | Freeing Vec
+    | StageCleared
+
+
+new : Content -> Int -> GameState
+new content seed =
+    let
+        start =
+            content.stage.checkpoints |> List.head |> Maybe.withDefault { x = 96, y = content.stage.length - 80 }
+    in
+    { content = content
+    , rng = Rng.fromSeed seed
+    , tick = 0
+    , hero = { pos = start, hits = 0, safeFor = 0, cooldown = 0, facing = 6, burst = 0, moving = False, walk = 0 }
+    , shots = []
+    , bullets = []
+    , aliens = []
+    , dropped = []
+    , drunk = Set.empty
+    , fired = Set.empty
+    , cleared = Set.empty
+    , camY = content.stage.length - viewH
+    , lock = Nothing
+    , freeze = 0
+    , knockout = 0
+    , checkpoint = { index = 0, drunk = Set.empty }
+    , koCounts = Dict.empty
+    , phase = Playing
+    , stats = { steps = 0, levelSteps = Array.repeat 5 0, knockouts = 0, drinks = 0 }
+    , nextId = 1
+    , debug = { aimHelp = True, stepBack = True, invincible = False }
+    }
+
+
+gun : GameState -> Gun
+gun state =
+    state.content.hero.guns
+        |> List.drop state.hero.hits
+        |> List.head
+        |> Maybe.withDefault { name = "", interval = 12, pierce = False, homing = False, shots = [] }
+
+
+{-| Placed bottles still lying where they were left, with their numbers. -}
+placedBottles : GameState -> List ( Int, Vec )
+placedBottles state =
+    state.content.stage.bottles
+        |> List.indexedMap Tuple.pair
+        |> List.filter (\( i, _ ) -> not (Set.member i state.drunk))

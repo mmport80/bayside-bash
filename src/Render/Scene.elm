@@ -1,0 +1,610 @@
+module Render.Scene exposing (Overlay(..), Ui, view)
+
+{-| Draws one frame on the 192 x 400 canvas: the street, bottles, aliens, him, his
+shots, their bullets (always on top and always the brightest thing), effects, the
+goo meter and any overlay. Every sprite sits on whole pixels.
+-}
+
+import Canvas exposing (Renderable, circle, rect, shapes, texture)
+import Canvas.Settings exposing (fill, stroke)
+import Canvas.Settings.Advanced exposing (alpha)
+import Canvas.Settings.Line exposing (lineWidth)
+import Canvas.Texture as Texture exposing (Texture)
+import Color exposing (Color)
+import Content exposing (AlienKind(..))
+import Fx exposing (Fx)
+import Render.Font as Font
+import Render.Sprites exposing (Sprites)
+import Sim.State as State exposing (Alien, GameState, Phase(..), viewH, viewW)
+import Sim.Vec exposing (Vec)
+
+
+type Overlay
+    = NoOverlay
+    | Title
+    | Paused
+    | Results (List String)
+    | Banner String
+
+
+type alias Ui =
+    { stick : Maybe ( Vec, Vec )
+    , stickRadius : Float
+    , overlay : Overlay
+    , hitboxes : Bool
+    , shake : Bool
+    , perf : Maybe String
+    , note : Maybe String
+    }
+
+
+pink : Color
+pink =
+    Color.rgb255 0xFF 0x3D 0x8B
+
+
+white : Color
+white =
+    Color.rgb255 0xFF 0xFF 0xFF
+
+
+goo : Color
+goo =
+    Color.rgb255 0xA6 0xF2 0x3C
+
+
+gooTail : Color
+gooTail =
+    Color.rgb255 0x6E 0xA0 0x28
+
+
+water : Color
+water =
+    Color.rgb255 0x3F 0xD9 0xFF
+
+
+ink : Color
+ink =
+    Color.rgb255 0x14 0x12 0x1C
+
+
+paper : Color
+paper =
+    Color.rgb255 0xF4 0xEE 0xDC
+
+
+px : Float -> Float
+px =
+    toFloat << round
+
+
+view : Sprites -> Fx -> Ui -> GameState -> List Renderable
+view sprites fx ui s =
+    let
+        ( sx, sy ) =
+            Fx.shakeOffset ui.shake fx
+
+        cam =
+            px s.camY
+
+        at p =
+            ( px p.x + sx, px p.y - cam + sy )
+    in
+    List.concat
+        [ [ background sprites s cam ( sx, sy ) ]
+        , bottles sprites s at
+        , rescue sprites s at
+        , List.concatMap (alien sprites s at) s.aliens
+        , hero sprites s at
+        , shots s at
+        , bullets s at
+        , effects fx at
+        , if ui.hitboxes then
+            hitboxes s at
+
+          else
+            []
+        , hud s
+        , stick ui
+        , overlay ui s
+        , perf ui
+        ]
+
+
+
+-- WORLD
+
+
+background : Sprites -> GameState -> Float -> ( Float, Float ) -> Renderable
+background sprites s cam ( sx, sy ) =
+    case sprites.street of
+        Just tex ->
+            texture [] ( sx, sy ) (Texture.sprite { x = 0, y = cam, width = viewW, height = viewH } tex)
+
+        Nothing ->
+            shapes [ fill (Color.rgb255 0x5A 0x5E 0x66) ]
+                (rect ( 0, 0 ) viewW viewH
+                    :: List.map (\b -> rect ( b.x + sx, b.y - cam + sy ) b.w b.h) s.content.stage.solids
+                )
+
+
+cell : Int -> Int -> Int -> Int -> Texture -> Texture
+cell w h col row tex =
+    Texture.sprite { x = toFloat (col * w), y = toFloat (row * h), width = toFloat w, height = toFloat h } tex
+
+
+bottles : Sprites -> GameState -> (Vec -> ( Float, Float )) -> List Renderable
+bottles sprites s at =
+    let
+        bob =
+            if modBy 60 s.tick < 30 then
+                0
+
+            else
+                -1
+
+        draw p =
+            let
+                ( x, y ) =
+                    at p
+            in
+            [ shapes [ fill (Color.rgba 0 0 0 0.3) ] [ rect ( x - 4, y + 5 ) 8 2 ] ]
+                ++ (case sprites.aliens of
+                        Just tex ->
+                            [ texture [] ( x - 12, y - 14 + bob ) (cell 24 24 0 4 tex) ]
+
+                        Nothing ->
+                            [ shapes [ fill water ] [ rect ( x - 3, y - 6 + bob ) 6 10 ] ]
+                   )
+
+        blink d =
+            d.life > s.content.hero.droppedBlink || modBy 10 d.life < 6
+    in
+    List.concatMap (\( _, p ) -> draw p) (State.placedBottles s)
+        ++ List.concatMap (\d -> draw d.pos) (List.filter blink s.dropped)
+
+
+rescue : Sprites -> GameState -> (Vec -> ( Float, Float )) -> List Renderable
+rescue sprites s at =
+    let
+        drawBubble p =
+            let
+                ( x, y ) =
+                    at p
+
+                wobble =
+                    if modBy 40 s.tick < 20 then
+                        0
+
+                    else
+                        1
+            in
+            case sprites.aliens of
+                Just tex ->
+                    [ texture [] ( x - 12, y - 12 + wobble ) (cell 24 24 1 4 tex) ]
+
+                Nothing ->
+                    [ shapes [ stroke goo ] [ circle ( x, y ) 11 ] ]
+    in
+    case s.phase of
+        Rescue p ->
+            drawBubble p
+
+        Freed n ->
+            let
+                p =
+                    { x = s.content.stage.rescue.x, y = s.content.stage.rescue.to }
+
+                ( x, y ) =
+                    at p
+            in
+            case sprites.aliens of
+                Just tex ->
+                    [ texture [] ( x - 12 + 14, y - 12 - toFloat (modBy 20 n // 10) ) (cell 24 24 2 4 tex) ]
+
+                Nothing ->
+                    []
+
+        _ ->
+            []
+
+
+alien : Sprites -> GameState -> (Vec -> ( Float, Float )) -> Alien -> List Renderable
+alien sprites s at a =
+    let
+        ( x, y ) =
+            at a.pos
+
+        beam =
+            s.content.aliens.beamSteps
+
+        rules =
+            Content.rulesFor a.kind s.content.aliens
+
+        row =
+            case a.kind of
+                Drone ->
+                    0
+
+                Walker ->
+                    1
+
+                Carrier ->
+                    2
+
+        warning =
+            case rules.fire of
+                Just f ->
+                    not a.harmless && a.fireIn <= f.warn
+
+                Nothing ->
+                    False
+
+        col =
+            if a.flash > 0 then
+                3
+
+            else if warning then
+                2
+
+            else
+                modBy 2 (a.age // 10)
+
+        body =
+            case sprites.aliens of
+                Just tex ->
+                    texture [] ( x - 12, y - 12 ) (cell 24 24 col row tex)
+
+                Nothing ->
+                    shapes [ fill (Color.rgb255 0x9A 0x6A 0xE0) ] [ rect ( x - rules.w / 2, y - rules.h / 2 ) rules.w rules.h ]
+    in
+    if a.age < beam then
+        let
+            t =
+                toFloat a.age / toFloat beam
+        in
+        [ shapes [ fill (Color.rgba 0.85 0.8 1 (0.35 * (1 - t))) ] [ rect ( x - 6, 0 ) 12 y ]
+        , Canvas.group [ alpha t ] [ body ]
+        ]
+
+    else
+        [ shapes [ fill (Color.rgba 0 0 0 0.25) ] [ rect ( x - 6, y + 9 ) 12 2 ], body ]
+
+
+heroCol : GameState -> Int
+heroCol s =
+    let
+        h =
+            s.hero
+
+        dir =
+            case h.facing of
+                0 ->
+                    3
+
+                4 ->
+                    2
+
+                5 ->
+                    1
+
+                6 ->
+                    1
+
+                7 ->
+                    1
+
+                _ ->
+                    0
+
+        frame =
+            if h.moving then
+                modBy 2 (h.walk // 8)
+
+            else
+                0
+    in
+    dir * 2 + frame
+
+
+hero : Sprites -> GameState -> (Vec -> ( Float, Float )) -> List Renderable
+hero sprites s at =
+    let
+        h =
+            s.hero
+
+        ( x, y ) =
+            at h.pos
+
+        topLeft =
+            ( x - 8, y - 12 )
+
+        shadow =
+            shapes [ fill (Color.rgba 0 0 0 0.3) ] [ rect ( x - 5, y + 11 ) 10 2 ]
+
+        blinkOff =
+            h.safeFor > 0 && modBy 8 h.safeFor < 3 && s.freeze == 0
+    in
+    case sprites.hero of
+        Nothing ->
+            [ shadow, shapes [ fill (Color.rgb255 0xE8 0x4A 0x3A) ] [ rect ( x - 5, y - 10 ) 10 20 ] ]
+
+        Just tex ->
+            if s.knockout > s.content.hero.knockoutSteps // 2 then
+                [ shadow, texture [] topLeft (cell 16 24 0 6 tex) ]
+
+            else if cheering s then
+                [ shadow, texture [] topLeft (cell 16 24 1 6 tex) ]
+
+            else if blinkOff then
+                [ shadow ]
+
+            else
+                let
+                    col =
+                        heroCol s
+
+                    base =
+                        if s.freeze > 0 && modBy 4 s.freeze < 2 then
+                            cell 16 24 col 1 tex
+
+                        else
+                            cell 16 24 col 0 tex
+
+                    gooLayer =
+                        if h.hits > 0 && h.hits < 5 && s.freeze == 0 then
+                            [ texture [] topLeft (cell 16 24 col (1 + h.hits) tex) ]
+
+                        else if h.hits > 0 && s.freeze > 0 then
+                            [ texture [] topLeft (cell 16 24 col (1 + min 4 h.hits) tex) ]
+
+                        else
+                            []
+                in
+                shadow :: texture [] topLeft base :: gooLayer
+
+
+cheering : GameState -> Bool
+cheering s =
+    case s.phase of
+        Freed _ ->
+            True
+
+        Cleared ->
+            True
+
+        _ ->
+            False
+
+
+shots : GameState -> (Vec -> ( Float, Float )) -> List Renderable
+shots s at =
+    let
+        unit sh =
+            let
+                l =
+                    max 0.001 (sqrt (sh.vel.x * sh.vel.x + sh.vel.y * sh.vel.y))
+            in
+            ( sh.vel.x / l, sh.vel.y / l )
+
+        heads =
+            List.map
+                (\sh ->
+                    let
+                        ( x, y ) =
+                            at sh.pos
+                    in
+                    rect ( x - 1, y - 1 ) 2 2
+                )
+                s.shots
+
+        tails =
+            List.concatMap
+                (\sh ->
+                    let
+                        ( x, y ) =
+                            at sh.pos
+
+                        ( ux, uy ) =
+                            unit sh
+                    in
+                    [ rect ( px (x - ux * 2) - 1, px (y - uy * 2) - 1 ) 2 2
+                    , rect ( px (x - ux * 4) - 1, px (y - uy * 4) - 1 ) 2 2
+                    ]
+                )
+                s.shots
+    in
+    [ shapes [ fill gooTail ] tails, shapes [ fill goo ] heads ]
+
+
+bullets : GameState -> (Vec -> ( Float, Float )) -> List Renderable
+bullets s at =
+    let
+        big =
+            modBy 12 s.tick < 6
+
+        outer =
+            List.concatMap
+                (\b ->
+                    let
+                        ( x, y ) =
+                            at b.pos
+                    in
+                    [ rect ( x - 3, y - 2 ) 6 4, rect ( x - 2, y - 3 ) 4 6 ]
+                )
+                s.bullets
+
+        rim =
+            List.map (\b -> at b.pos |> (\( x, y ) -> rect ( x - 4, y - 2 ) 8 4)) s.bullets
+                ++ List.map (\b -> at b.pos |> (\( x, y ) -> rect ( x - 2, y - 4 ) 4 8)) s.bullets
+
+        core =
+            List.map
+                (\b ->
+                    let
+                        ( x, y ) =
+                            at b.pos
+                    in
+                    if big then
+                        rect ( x - 1, y - 1 ) 2 2
+
+                    else
+                        rect ( x - 1, y - 2 ) 2 3
+                )
+                s.bullets
+    in
+    [ shapes [ fill (Color.rgba 0.08 0.02 0.08 0.55) ] rim
+    , shapes [ fill pink ] outer
+    , shapes [ fill white ] core
+    ]
+
+
+effects : Fx -> (Vec -> ( Float, Float )) -> List Renderable
+effects fx at =
+    List.map
+        (\p ->
+            let
+                ( x, y ) =
+                    at p.pos
+            in
+            shapes [ fill p.colour ] [ rect ( x, y ) p.size p.size ]
+        )
+        fx.particles
+        ++ List.map
+            (\r ->
+                let
+                    ( x, y ) =
+                        at r.pos
+                in
+                shapes [ stroke r.colour, lineWidth 2, alpha (toFloat r.life / 14) ] [ circle ( x, y ) r.radius ]
+            )
+            fx.rings
+
+
+hitboxes : GameState -> (Vec -> ( Float, Float )) -> List Renderable
+hitboxes s at =
+    let
+        r =
+            s.content.hero
+
+        ( hx, hy ) =
+            at s.hero.pos
+    in
+    [ shapes [ stroke (Color.rgb 1 1 0), lineWidth 1 ]
+        (rect ( hx - r.hitbox / 2, hy - r.hitbox / 2 ) r.hitbox r.hitbox
+            :: rect ( hx - r.bodyW / 2, hy + r.bodyDy - r.bodyH / 2 ) r.bodyW r.bodyH
+            :: List.map (\b -> rect ( b.x, b.y - px s.camY ) b.w b.h) s.content.stage.solids
+        )
+    ]
+
+
+
+-- INTERFACE
+
+
+hud : GameState -> List Renderable
+hud s =
+    let
+        hits =
+            s.hero.hits
+
+        drop i =
+            let
+                x =
+                    4 + toFloat i * 11
+
+                filled =
+                    i < hits
+
+                blink =
+                    hits == 4 && i == 4 && modBy 30 s.tick < 15
+            in
+            if filled then
+                [ shapes [ fill goo ] [ rect ( x + 2, 3 ) 4 2, rect ( x + 1, 5 ) 6 3, rect ( x, 8 ) 8 4, rect ( x + 1, 12 ) 6 1 ]
+                , shapes [ fill white ] [ rect ( x + 2, 8 ) 1 2 ]
+                ]
+
+            else
+                [ shapes
+                    [ fill
+                        (if blink then
+                            pink
+
+                         else
+                            Color.rgba 1 1 1 0.28
+                        )
+                    ]
+                    [ rect ( x + 2, 3 ) 4 2, rect ( x + 1, 5 ) 6 3, rect ( x, 8 ) 8 4, rect ( x + 1, 12 ) 6 1 ]
+                ]
+    in
+    shapes [ fill (Color.rgba 0.05 0.04 0.08 0.55) ] [ rect ( 0, 0 ) viewW 16 ]
+        :: List.concatMap drop (List.range 0 4)
+        ++ [ shapes [ fill (Color.rgba 1 1 1 0.8) ] [ rect ( 177, 4 ) 3 8, rect ( 183, 4 ) 3 8 ] ]
+        ++ Font.shadowed paper Font.Left ( 62, 11 ) (State.gun s).name
+
+
+stick : Ui -> List Renderable
+stick ui =
+    case ui.stick of
+        Nothing ->
+            []
+
+        Just ( o, k ) ->
+            [ shapes [ stroke (Color.rgba 1 1 1 0.35), lineWidth 1 ] [ circle ( px o.x, px o.y ) ui.stickRadius ]
+            , shapes [ fill (Color.rgba 1 1 1 0.3) ] [ circle ( px k.x, px k.y ) 5 ]
+            ]
+
+
+panel : List String -> List Renderable
+panel lines =
+    let
+        h =
+            toFloat (List.length lines * 9 + 10)
+
+        top =
+            px ((viewH - h) / 2)
+    in
+    shapes [ fill (Color.rgba 0.05 0.04 0.1 0.82) ] [ rect ( 12, top ) (viewW - 24) h ]
+        :: List.concat (List.indexedMap (\i l -> Font.shadowed paper Font.Center ( viewW / 2, top + 12 + toFloat i * 9 ) l) lines)
+
+
+overlay : Ui -> GameState -> List Renderable
+overlay ui s =
+    case ui.overlay of
+        NoOverlay ->
+            case ( s.knockout > 0, s.freeze > 0, ui.note ) of
+                ( True, _, _ ) ->
+                    Font.shadowed pink Font.Center ( viewW / 2, 190 ) "KNOCKED OUT!"
+
+                ( _, True, _ ) ->
+                    Font.shadowed goo Font.Center ( viewW / 2, 34 ) ((State.gun s).name ++ "!")
+
+                ( _, _, Just n ) ->
+                    Font.shadowed paper Font.Center ( viewW / 2, 34 ) n
+
+                _ ->
+                    []
+
+        Title ->
+            panel [ "BAYSIDE BASH", "", "Aliens have taken the road.", "Get everyone home.", "", "Drag anywhere to walk.", "Your gun fires by itself.", "Getting hit makes it better.", "Water washes the goo off.", "", "Tap to start" ]
+
+        Paused ->
+            panel [ "Paused", "", "Tap to go on" ]
+
+        Results lines ->
+            panel lines
+
+        Banner text ->
+            panel [ text ]
+
+
+perf : Ui -> List Renderable
+perf ui =
+    case ui.perf of
+        Just text ->
+            [ shapes [ fill (Color.rgba 0 0 0 0.6) ] [ rect ( 0, viewH - 12 ) viewW 12 ] ]
+                ++ Font.draw paper Font.Left ( 3, viewH - 3 ) text
+                :: []
+
+        Nothing ->
+            []

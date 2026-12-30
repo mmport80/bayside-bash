@@ -1,0 +1,382 @@
+module Content exposing
+    ( AlienKind(..)
+    , AlienRules
+    , Aliens
+    , Checkpoint
+    , Content
+    , Fire
+    , Gun
+    , HeroRules
+    , Pattern(..)
+    , Rescue
+    , ShotSpec
+    , Solid
+    , Spawn
+    , Stage
+    , Trigger(..)
+    , Wave
+    , decoder
+    , rulesFor
+    )
+
+{-| Every tunable number, decoded from content/*.json at start-up. Times are in
+steps (60 a second), speeds in pixels a second, angles in degrees.
+-}
+
+import Json.Decode as D exposing (Decoder)
+
+
+type alias Content =
+    { hero : HeroRules
+    , aliens : Aliens
+    , stage : Stage
+    }
+
+
+type alias HeroRules =
+    { speed : Float
+    , deadzone : Float
+    , gentlePull : Float
+    , backSpeed : Float
+    , hitbox : Float
+    , bodyW : Float
+    , bodyH : Float
+    , bodyDy : Float
+    , safeSteps : Int
+    , freezeSteps : Int
+    , popRadius : Float
+    , knockoutHits : Int
+    , drinkRadius : Float
+    , droppedLife : Int
+    , droppedBlink : Int
+    , shotSpeed : Float
+    , aimBend : Float
+    , aimCone : Float
+    , homingTurn : Float
+    , burstVolleys : Int
+    , burstGap : Int
+    , knockoutSteps : Int
+    , guns : List Gun
+    }
+
+
+type alias Gun =
+    { name : String
+    , interval : Int
+    , pierce : Bool
+    , homing : Bool
+    , shots : List ShotSpec
+    }
+
+
+type alias ShotSpec =
+    { angle : Float, offset : Float, damage : Float }
+
+
+type AlienKind
+    = Drone
+    | Walker
+    | Carrier
+
+
+type alias Aliens =
+    { beamSteps : Int
+    , quietAfter : Int
+    , quietStep : Float
+    , quietFloor : Float
+    , drone : AlienRules
+    , walker : AlienRules
+    , carrier : AlienRules
+    }
+
+
+type alias AlienRules =
+    { hp : Float
+    , w : Float
+    , h : Float
+    , speed : Float
+    , drift : Float
+    , driftPeriod : Float
+    , fire : Maybe Fire
+    }
+
+
+type Pattern
+    = Aimed
+    | Fan
+    | Ring
+
+
+type alias Fire =
+    { pattern : Pattern
+    , every : Int
+    , warn : Int
+    , count : Int
+    , spread : Float
+    , speed : Float
+    }
+
+
+type alias Stage =
+    { name : String
+    , length : Float
+    , bulletCap : Int
+    , follow : Float
+    , checkpoints : List Checkpoint
+    , solids : List Solid
+    , bottles : List { x : Float, y : Float }
+    , waves : List Wave
+    , rescue : Rescue
+    }
+
+
+type alias Checkpoint =
+    { x : Float, y : Float }
+
+
+{-| Something upright. A low solid stops him but lets bullets pass. -}
+type alias Solid =
+    { kind : String, x : Float, y : Float, w : Float, h : Float, low : Bool }
+
+
+type Trigger
+    = At Float
+    | After Int
+
+
+type alias Wave =
+    { trigger : Trigger
+    , lock : Bool
+    , aliens : List Spawn
+    }
+
+
+{-| Where an alien beams down, measured from the top of the screen at that moment.
+-}
+type alias Spawn =
+    { kind : AlienKind
+    , x : Float
+    , y : Float
+    , harmless : Bool
+    , every : Maybe Int
+    , bulletSpeed : Maybe Float
+    }
+
+
+type alias Rescue =
+    { who : String, x : Float, y : Float, to : Float }
+
+
+rulesFor : AlienKind -> Aliens -> AlienRules
+rulesFor kind aliens =
+    case kind of
+        Drone ->
+            aliens.drone
+
+        Walker ->
+            aliens.walker
+
+        Carrier ->
+            aliens.carrier
+
+
+
+-- DECODERS
+
+
+andMap : Decoder a -> Decoder (a -> b) -> Decoder b
+andMap =
+    D.map2 (|>)
+
+
+field : String -> Decoder a -> Decoder (a -> b) -> Decoder b
+field name d =
+    andMap (D.field name d)
+
+
+optional : String -> Decoder a -> a -> Decoder (a -> b) -> Decoder b
+optional name d fallback =
+    andMap (D.oneOf [ D.field name d, D.succeed fallback ])
+
+
+decoder : Decoder Content
+decoder =
+    D.map3 Content
+        (D.field "hero" heroDecoder)
+        (D.field "aliens" aliensDecoder)
+        (D.field "stage" stageDecoder)
+
+
+heroDecoder : Decoder HeroRules
+heroDecoder =
+    D.succeed HeroRules
+        |> field "speed" D.float
+        |> field "deadzone" D.float
+        |> field "gentlePull" D.float
+        |> field "backSpeed" D.float
+        |> field "hitbox" D.float
+        |> andMap (D.at [ "body", "w" ] D.float)
+        |> andMap (D.at [ "body", "h" ] D.float)
+        |> andMap (D.at [ "body", "dy" ] D.float)
+        |> field "safeSteps" D.int
+        |> field "freezeSteps" D.int
+        |> field "popRadius" D.float
+        |> field "knockoutHits" D.int
+        |> field "drinkRadius" D.float
+        |> field "droppedLife" D.int
+        |> field "droppedBlink" D.int
+        |> field "shotSpeed" D.float
+        |> field "aimBend" D.float
+        |> field "aimCone" D.float
+        |> field "homingTurn" D.float
+        |> field "burstVolleys" D.int
+        |> field "burstGap" D.int
+        |> field "knockoutSteps" D.int
+        |> field "guns" (D.list gunDecoder)
+
+
+gunDecoder : Decoder Gun
+gunDecoder =
+    D.map5 Gun
+        (D.field "name" D.string)
+        (D.field "interval" D.int)
+        (D.field "pierce" D.bool)
+        (D.field "homing" D.bool)
+        (D.field "shots"
+            (D.list
+                (D.map3 ShotSpec
+                    (D.field "angle" D.float)
+                    (D.field "offset" D.float)
+                    (D.field "damage" D.float)
+                )
+            )
+        )
+
+
+aliensDecoder : Decoder Aliens
+aliensDecoder =
+    D.succeed Aliens
+        |> field "beamSteps" D.int
+        |> andMap (D.at [ "quietHelp", "after" ] D.int)
+        |> andMap (D.at [ "quietHelp", "step" ] D.float)
+        |> andMap (D.at [ "quietHelp", "floor" ] D.float)
+        |> field "drone" alienDecoder
+        |> field "walker" alienDecoder
+        |> field "carrier" alienDecoder
+
+
+alienDecoder : Decoder AlienRules
+alienDecoder =
+    D.succeed AlienRules
+        |> field "hp" D.float
+        |> field "w" D.float
+        |> field "h" D.float
+        |> field "speed" D.float
+        |> field "drift" D.float
+        |> field "driftPeriod" D.float
+        |> field "fire" (D.nullable fireDecoder)
+
+
+fireDecoder : Decoder Fire
+fireDecoder =
+    D.map6 Fire
+        (D.field "pattern" patternDecoder)
+        (D.field "every" D.int)
+        (D.field "warn" D.int)
+        (D.field "count" D.int)
+        (D.field "spread" D.float)
+        (D.field "speed" D.float)
+
+
+patternDecoder : Decoder Pattern
+patternDecoder =
+    D.string
+        |> D.andThen
+            (\s ->
+                case s of
+                    "aimed" ->
+                        D.succeed Aimed
+
+                    "fan" ->
+                        D.succeed Fan
+
+                    "ring" ->
+                        D.succeed Ring
+
+                    _ ->
+                        D.fail ("unknown pattern " ++ s)
+            )
+
+
+kindDecoder : Decoder AlienKind
+kindDecoder =
+    D.string
+        |> D.andThen
+            (\s ->
+                case s of
+                    "drone" ->
+                        D.succeed Drone
+
+                    "walker" ->
+                        D.succeed Walker
+
+                    "carrier" ->
+                        D.succeed Carrier
+
+                    _ ->
+                        D.fail ("unknown alien " ++ s)
+            )
+
+
+stageDecoder : Decoder Stage
+stageDecoder =
+    D.succeed Stage
+        |> field "name" D.string
+        |> field "length" D.float
+        |> field "bulletCap" D.int
+        |> field "follow" D.float
+        |> field "checkpoints" (D.list (D.map2 Checkpoint (D.field "x" D.float) (D.field "y" D.float)))
+        |> field "solids" (D.list solidDecoder)
+        |> field "bottles" (D.list (D.map2 (\x y -> { x = x, y = y }) (D.field "x" D.float) (D.field "y" D.float)))
+        |> field "waves" (D.list waveDecoder)
+        |> field "rescue"
+            (D.map4 Rescue
+                (D.field "who" D.string)
+                (D.field "x" D.float)
+                (D.field "y" D.float)
+                (D.field "to" D.float)
+            )
+
+
+solidDecoder : Decoder Solid
+solidDecoder =
+    D.succeed Solid
+        |> field "kind" D.string
+        |> field "x" D.float
+        |> field "y" D.float
+        |> field "w" D.float
+        |> field "h" D.float
+        |> optional "low" D.bool False
+
+
+waveDecoder : Decoder Wave
+waveDecoder =
+    D.map3 Wave
+        (D.oneOf
+            [ D.field "at" D.float |> D.map At
+            , D.field "after" D.int |> D.map After
+            ]
+        )
+        (D.field "lock" D.bool)
+        (D.field "aliens" (D.list spawnDecoder))
+
+
+spawnDecoder : Decoder Spawn
+spawnDecoder =
+    D.succeed Spawn
+        |> field "kind" kindDecoder
+        |> field "x" D.float
+        |> field "y" D.float
+        |> optional "harmless" D.bool False
+        |> optional "every" (D.map Just D.int) Nothing
+        |> optional "bulletSpeed" (D.map Just D.float) Nothing
