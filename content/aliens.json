@@ -10,5 +10,9 @@
   "turret": { "hp": 12, "w": 16, "h": 14, "speed": 0, "drift": 0, "driftPeriod": 1,
     "fire": { "pattern": "ring", "every": 180, "warn": 30, "count": 8, "spread": 0, "speed": 50 } },
   "trolley": { "hp": 1, "w": 12, "h": 10, "speed": 70, "drift": 0, "driftPeriod": 1,
-    "fire": null }
+    "fire": null },
+  "mimic": { "hp": 8, "w": 12, "h": 14, "speed": 0, "drift": 0, "driftPeriod": 1, "reveal": 60, "burst": 5,
+    "fire": { "pattern": "fan", "every": 120, "warn": 30, "count": 3, "spread": 20, "speed": 55 } },
+  "pupil": { "hp": 1, "w": 12, "h": 12, "speed": 0, "drift": 0, "driftPeriod": 1,
+    "fire": { "pattern": "fan", "every": 100000, "warn": 30, "count": 3, "spread": 16, "speed": 50 } }
 }

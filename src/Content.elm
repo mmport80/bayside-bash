@@ -20,6 +20,7 @@ module Content exposing
     , Solid
     , Spawn
     , Stage
+    , TeacherSpec
     , Trigger(..)
     , Wave
     , decoder
@@ -142,6 +143,8 @@ type AlienKind
     | Carrier
     | Turret
     | Trolley
+    | Mimic
+    | Pupil
 
 
 type alias Aliens =
@@ -154,6 +157,8 @@ type alias Aliens =
     , carrier : AlienRules
     , turret : AlienRules
     , trolley : AlienRules
+    , mimic : AlienRules
+    , pupil : AlienRules
     }
 
 
@@ -165,6 +170,8 @@ type alias AlienRules =
     , drift : Float
     , driftPeriod : Float
     , fire : Maybe Fire
+    , reveal : Float
+    , burst : Int
     }
 
 
@@ -196,6 +203,7 @@ type alias Stage =
     , rescue : Rescue
     , boss : Maybe BossSpec
     , saucer : Maybe SaucerSpec
+    , teacher : Maybe TeacherSpec
     }
 
 
@@ -276,6 +284,24 @@ type alias SaucerSpec =
     }
 
 
+{-| The alien teacher in the school yard. She calls the roll and each pupil fires
+in turn, then she throws a fan of chalk.
+-}
+type alias TeacherSpec =
+    { at : Float
+    , x : Float
+    , y : Float
+    , hp : Float
+    , w : Float
+    , h : Float
+    , pupils : List Point
+    , rollGap : Int
+    , chalk : Fire
+    , bell : Point
+    , finisherSteps : Int
+    }
+
+
 rulesFor : AlienKind -> Aliens -> AlienRules
 rulesFor kind aliens =
     case kind of
@@ -293,6 +319,12 @@ rulesFor kind aliens =
 
         Trolley ->
             aliens.trolley
+
+        Mimic ->
+            aliens.mimic
+
+        Pupil ->
+            aliens.pupil
 
 
 
@@ -450,6 +482,8 @@ aliensDecoder =
         |> field "carrier" alienDecoder
         |> field "turret" alienDecoder
         |> field "trolley" alienDecoder
+        |> field "mimic" alienDecoder
+        |> field "pupil" alienDecoder
 
 
 alienDecoder : Decoder AlienRules
@@ -462,6 +496,8 @@ alienDecoder =
         |> field "drift" D.float
         |> field "driftPeriod" D.float
         |> field "fire" (D.nullable fireDecoder)
+        |> optional "reveal" D.float 0
+        |> optional "burst" D.int 0
 
 
 fireDecoder : Decoder Fire
@@ -516,6 +552,12 @@ kindDecoder =
                     "trolley" ->
                         D.succeed Trolley
 
+                    "mimic" ->
+                        D.succeed Mimic
+
+                    "pupil" ->
+                        D.succeed Pupil
+
                     _ ->
                         D.fail ("unknown alien " ++ s)
             )
@@ -541,6 +583,23 @@ stageDecoder =
             )
         |> optional "boss" (D.map Just bossDecoder) Nothing
         |> optional "saucer" (D.map Just saucerDecoder) Nothing
+        |> optional "teacher" (D.map Just teacherDecoder) Nothing
+
+
+teacherDecoder : Decoder TeacherSpec
+teacherDecoder =
+    D.succeed TeacherSpec
+        |> field "at" D.float
+        |> field "x" D.float
+        |> field "y" D.float
+        |> field "hp" D.float
+        |> field "w" D.float
+        |> field "h" D.float
+        |> field "pupils" (D.list point)
+        |> field "rollGap" D.int
+        |> field "chalk" fireDecoder
+        |> field "bell" point
+        |> field "finisherSteps" D.int
 
 
 saucerDecoder : Decoder SaucerSpec

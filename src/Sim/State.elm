@@ -14,6 +14,8 @@ module Sim.State exposing
     , Saved
     , Shot
     , Stats
+    , Teacher
+    , TeacherMode(..)
     , gun
     , new
     , nextStage
@@ -66,7 +68,26 @@ type alias GameState =
     , bossDone : Bool
     , stageIndex : Int
     , saucer : Maybe Saucer
+    , teacher : Maybe Teacher
     }
+
+
+{-| The teacher. next is the pupil whose name she calls next.
+-}
+type alias Teacher =
+    { hp : Float
+    , mode : TeacherMode
+    , timer : Int
+    , next : Int
+    , flash : Int
+    }
+
+
+type TeacherMode
+    = Assembling
+    | Calling
+    | Chalk
+    | Dismissed
 
 
 {-| The rooftop saucer. lanes are where the next trolleys will roll.
@@ -164,6 +185,8 @@ type alias Alien =
     , age : Int
     , flash : Int
     , dir : Float
+    , revealed : Bool
+    , volleys : Int
     }
 
 
@@ -233,6 +256,7 @@ new content seed =
     , bossDone = False
     , stageIndex = 0
     , saucer = Nothing
+    , teacher = Nothing
     }
 
 

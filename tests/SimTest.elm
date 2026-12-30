@@ -68,6 +68,8 @@ drone s x y =
     , age = 100
     , flash = 0
     , dir = 1
+    , revealed = True
+    , volleys = 0
     }
 
 
@@ -375,8 +377,20 @@ bot drinks s =
                 _ ->
                     case ( s.lock, nearest s, s.content.stage.boss ) of
                         ( Just _, Nothing, Nothing ) ->
-                            -- the saucer: stand between its trolley lanes, below the roof
-                            if s.saucer == Nothing then
+                            -- the saucer: stand between its trolley lanes, below the roof;
+                            -- the teacher: stand in the gap between her pupils
+                            if s.teacher /= Nothing then
+                                -- nudge up and step back, so he keeps facing her
+                                if h.pos.y > 490 then
+                                    { x = (96 - h.pos.x) / 20, y = -1 }
+
+                                else if h.pos.y < 440 then
+                                    { x = 0, y = 0.4 }
+
+                                else
+                                    { x = clamp -0.04 0.04 ((96 - h.pos.x) / 40), y = -0.15 }
+
+                            else if s.saucer == Nothing then
                                 { x = 0, y = 0 }
 
                             else
@@ -478,7 +492,7 @@ lane s =
 nearest : GameState -> Maybe State.Alien
 nearest s =
     s.aliens
-        |> List.filter (\a -> a.age >= s.content.aliens.beamSteps && Step.onScreen s a.pos && a.kind /= Carrier && a.kind /= Trolley || (a.kind == Carrier && Step.onScreen s a.pos))
+        |> List.filter (\a -> a.age >= s.content.aliens.beamSteps && Step.onScreen s a.pos && a.kind /= Carrier && a.kind /= Trolley && a.kind /= Pupil && a.revealed || (a.kind == Carrier && Step.onScreen s a.pos))
         |> List.sortBy (\a -> Vec.dist a.pos s.hero.pos)
         |> List.head
 

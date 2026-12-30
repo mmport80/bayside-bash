@@ -52,6 +52,8 @@ new content seed =
                         , age = 100
                         , flash = 0
                         , dir = 1
+                        , revealed = True
+                        , volleys = 0
                         }
                     )
     in

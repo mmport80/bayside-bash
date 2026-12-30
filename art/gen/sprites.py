@@ -8,7 +8,8 @@ Drawn at 1x on whole pixels, read by src/Render/Sprites.elm:
     public/sprites/aliens.png   24 x 24 cells: drone, walker, carrier rows (two
                                 frames, warning, white), a blank row, then items:
                                 bottle, bubble with J, J; then the turret pod
-                                and the trolley rows.
+                                and the trolley rows, the mimic (bin, twitch, eye
+                                open, white, eye wide) and the pupil.
     public/sprites/street1.png  each stage (content/stage1.json, stage2.json, ...), 192 px
                                 wide; stage 2 is tinted for sunset.
     public/sprites/boss.png     the train.
@@ -382,6 +383,48 @@ def trolley(cv, ox, oy, frame):
             cv.put(wx + (frame if wy > y0 else 0), wy, INK)
 
 
+BIN = [rgb('#1e3a2c'), rgb('#2e4a3a'), rgb('#4a6a56')]
+
+
+def mimic(cv, ox, oy, frame):
+    """A wheelie bin with a secret. 0 bin, 1 twitch, 2 eye open, 4 eye wide."""
+    dx = 1 if frame == 1 else 0
+    x, y, w, h = ox + 7 + dx, oy + 6, 10, 12
+    for j in range(y + h, y + h + 2):
+        for i in range(x + 2, x + w + 2):
+            cv.put(i, j, (0, 0, 0, 70))
+    cv.rect(x, y, w, h, BIN[1])
+    cv.rect(x, y, w, 1, BIN[2])
+    cv.rect(x + 1, y + 1, w - 2, 3, shade(BIN[1], 1.25))
+    cv.rect(x, y + h - 1, w, 1, BIN[0])
+    if frame >= 2:
+        wide = frame == 4
+        r = 3 if wide else 2.2
+        cv.ellipse(x + w / 2, y + 7.5, r, r, WHITE)
+        cv.rect(x + w // 2 - (1 if wide else 0), y + 7 - (1 if wide else 0), 2 if wide else 1, 2 if wide else 1, INK)
+        cv.rect(x + 1, y - 1, w - 2, 1, BIN[2])
+        if wide:
+            cv.put(x + 1, y + 4, EYE_WARN)
+            cv.put(x + w - 2, y + 4, EYE_WARN)
+    outline(cv, ox, oy, 24, 24)
+
+
+def pupil(cv, ox, oy, frame, warn):
+    """A small one-eyed alien pupil with a school jumper."""
+    cx = ox + 12
+    bob = frame
+    cv.rect(cx - 4, oy + 15 + bob, 8, 5, rgb('#2e3c66'))
+    cv.rect(cx - 1, oy + 15 + bob, 2, 3, rgb('#c8a038'))
+    cv.ellipse(cx, oy + 11 + bob, 5, 4.5, VIOLET[2])
+    cv.ellipse(cx - 1.5, oy + 9 + bob, 2, 1.5, VIOLET[3])
+    r = 2.6 if warn else 1.8
+    cv.ellipse(cx, oy + 11 + bob, r, r, WHITE)
+    cv.put(cx, oy + 11 + bob, INK)
+    if warn:
+        cv.rect(cx + 5, oy + 5, 2, 9, VIOLET[2])
+        cv.rect(cx + 5, oy + 4, 2, 2, WHITE)
+
+
 def bottle(cv, x, y, small=False):
     if small:
         cv.rect(x + 1, y, 2, 1, WHITE)
@@ -407,7 +450,7 @@ def kid(cv, ox, oy, wave=False):
 
 
 def aliens_sheet():
-    cv = Canvas(24 * 4, 24 * 7)
+    cv = Canvas(24 * 5, 24 * 9)
     for col in range(4):
         ox = col * 24
         drone(cv, ox, 0, col % 2, col == 2)
@@ -440,6 +483,19 @@ def aliens_sheet():
             if col == 3:
                 for (x, y) in silhouette(cv, ox, row * 24, 24, 24):
                     cv.put(x, y, WHITE)
+    for col in range(5):
+        ox = col * 24
+        if col == 3:
+            mimic(cv, ox, 7 * 24, 2)
+            pupil(cv, ox, 8 * 24, 0, False)
+            for row in (7, 8):
+                for (x, y) in silhouette(cv, ox, row * 24, 24, 24):
+                    cv.put(x, y, WHITE)
+        else:
+            mimic(cv, ox, 7 * 24, col)
+            if col < 3:
+                pupil(cv, ox, 8 * 24, col % 2, col == 2)
+                outline(cv, ox, 8 * 24, 24, 24)
     cv.put(bx + 7, by + 5, GOO[3])
     cv.put(bx + 6, by + 6, GOO[3])
     kid(cv, 48 + 7, 4 * 24 + 6, wave=True)
@@ -507,6 +563,76 @@ def saucer(cv, ox, oy, warn):
         cv.rect(x, oy + 19, 2, 2, EYE_WARN if warn or k % 2 == 0 else WHITE)
     if warn:
         cv.ellipse(cx, oy + 24, 8, 2, EYE_WARN)
+
+
+def teacher(cv, ox, oy, pose):
+    """48 x 48. pose 0 standing, 1 pointing, 2 about to throw chalk."""
+    cx = ox + 24
+    # skirt and legs
+    cv.rect(cx - 8, oy + 34, 16, 8, rgb('#3a4a5a'))
+    cv.rect(cx - 6, oy + 42, 3, 4, PLUM[0])
+    cv.rect(cx + 3, oy + 42, 3, 4, PLUM[0])
+    # cardigan body and one big eye in a soft head
+    cv.ellipse(cx, oy + 28, 10, 8, rgb('#a05a3a'))
+    cv.rect(cx - 1, oy + 22, 2, 12, rgb('#e8d8c0'))
+    cv.ellipse(cx, oy + 15, 10, 9, PLUM[2])
+    cv.ellipse(cx - 3, oy + 11, 4, 3, PLUM[3])
+    # hair in a bun
+    cv.ellipse(cx, oy + 6, 9, 3.5, rgb('#5a4a6a'))
+    cv.ellipse(cx, oy + 2, 4, 3, rgb('#5a4a6a'))
+    # the eye behind big round glasses
+    r = 4.5 if pose == 2 else 3.5
+    cv.ellipse(cx, oy + 15, r, r, WHITE)
+    cv.rect(cx - (1 if pose == 2 else 0), oy + 14, 2, 2, INK)
+    for j in range(-5, 6):
+        for i in range(-5, 6):
+            d = (i * i + j * j) ** 0.5
+            if 4.3 <= d < 5.3:
+                cv.put(cx + i, oy + 15 + j, INK)
+    cv.rect(cx + 5, oy + 14, 4, 1, INK)
+    cv.rect(cx - 9, oy + 14, 4, 1, INK)
+    # arms: a pointer stick, or chalk raised
+    if pose == 1:
+        cv.rect(cx + 9, oy + 24, 6, 2, PLUM[2])
+        for k in range(12):
+            cv.put(cx + 15 + k, oy + 23 - k // 2, WOOD[2])
+    elif pose == 2:
+        cv.rect(cx + 9, oy + 14, 2, 10, PLUM[2])
+        cv.rect(cx + 8, oy + 11, 4, 3, WHITE)
+        cv.put(cx + 12, oy + 10, EYE_WARN)
+        cv.put(cx + 7, oy + 9, EYE_WARN)
+    else:
+        cv.rect(cx + 9, oy + 24, 2, 8, PLUM[2])
+    cv.rect(cx - 11, oy + 24, 2, 8, PLUM[2])
+    if pose == 2:
+        cv.put(cx - 8, oy + 4, EYE_WARN)
+        cv.put(cx + 8, oy + 4, EYE_WARN)
+    outline(cv, ox, oy, 48, 48)
+
+
+def bell(cv, ox, oy, frame):
+    """16 x 16: the school bell on its bracket."""
+    cv.rect(ox + 2, oy + 1, 12, 2, METAL[1])
+    sway = (-1, 1)[frame]
+    cx = ox + 8 + sway
+    cv.ellipse(cx, oy + 9, 5, 5, YELLOW)
+    cv.rect(cx - 6, oy + 10, 12, 4, YELLOW)
+    cv.rect(cx - 4, oy + 6, 3, 2, rgb('#f8e8a0'))
+    cv.rect(cx - 1, oy + 13, 2, 2, METAL[0])
+    outline(cv, ox, oy, 16, 16)
+
+
+def school_sheet():
+    cv = Canvas(48 * 3, 48 * 2 + 16)
+    for pose in range(3):
+        for row in range(2):
+            teacher(cv, pose * 48, row * 48, pose)
+            if row == 1:
+                for (x, y) in silhouette(cv, pose * 48, 48, 48, 48):
+                    cv.put(x, y, WHITE)
+    bell(cv, 0, 96, 0)
+    bell(cv, 16, 96, 1)
+    return cv
 
 
 def boss_sheet():
@@ -619,6 +745,24 @@ def street(stage):
                         c = SLAB[0]
                     cv.put(i, j, c)
             cv.rect(0, y1 - 4, W, 4, KERB)
+        elif kind == 'yard':
+            noise_fill(0, y0, W, h, [shade(c, 0.9) for c in ASPHALT], 0.14)
+            # painted lines: a court, hopscotch, a circle
+            for i in range(20, 172):
+                cv.put(i, 520, shade(DASH, 0.95))
+                cv.put(i, 620, shade(DASH, 0.95))
+            for j in range(520, 621):
+                cv.put(20, j, shade(DASH, 0.95))
+                cv.put(171, j, shade(DASH, 0.95))
+            for k in range(6):
+                for i in range(84, 108):
+                    cv.put(i, 760 + k * 12, rgb('#c8a838'))
+                for j in range(760 + k * 12, 772 + k * 12):
+                    cv.put(84, j, rgb('#c8a838'))
+                    cv.put(107, j, rgb('#c8a838'))
+            for a in range(120):
+                import math
+                cv.put(96 + round(26 * math.cos(a / 19.1)), 570 + round(26 * math.sin(a / 19.1)), shade(DASH, 0.95))
         elif kind == 'platform':
             cv.rect(0, y0, W, h, SLAB[1])
             for j in range(y0, y1):
@@ -866,6 +1010,35 @@ def draw_solid(cv, s, rnd):
                 cv.rect(s2, y + h - 10, 3, 10, shade(col, 1.25))
             cv.rect(i, y + h - 28, 1, 28, INK)
         cv.rect(x, y + h - 1, w, 1, INK)
+    elif kind == 'school':
+        # brick front with tall windows and a door in the middle
+        cv.rect(x, y, w, h, BRICK[1])
+        for j in range(y, y + h):
+            for i in range(x, x + w):
+                if (j % 4 == 0) or ((i + (j // 4) % 2 * 3) % 6 == 0):
+                    cv.put(i, j, BRICK[0])
+        cv.rect(x, y, w, 40, ROOF[1])
+        for j in range(y, y + 40, 3):
+            cv.rect(x, j, w, 1, ROOF[0])
+        for wx in range(x + 8, x + w - 16, 24):
+            if abs(wx + 6 - (x + w // 2)) < 14:
+                continue
+            for wy in (y + 56, y + 112):
+                cv.rect(wx, wy, 14, 30, WHITE)
+                cv.rect(wx + 1, wy + 1, 12, 28, rgb('#d8c070'))
+                cv.rect(wx + 1, wy + 14, 12, 1, WHITE)
+                cv.rect(wx + 6, wy + 1, 1, 28, WHITE)
+        dx = x + w // 2 - 10
+        cv.rect(dx, y + h - 34, 20, 34, WOOD[1])
+        cv.rect(dx + 9, y + h - 34, 2, 34, WOOD[0])
+        cv.rect(dx - 4, y + h - 38, 28, 4, ROOF[2])
+        cv.rect(x, y + h - 1, w, 1, INK)
+    elif kind == 'hoop':
+        shadow()
+        cv.rect(x, y, w, h, METAL[1])
+        cv.rect(x - 4, y - 2, w + 8, 3, WHITE)
+        cv.rect(x - 1, y + 1, w + 2, 1, rgb('#e8553a'))
+        outline_rect(cv, x, y, w, h)
     elif kind == 'edge':
         pass
 
@@ -902,12 +1075,13 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     hero = hero_sheet()
     aliens = aliens_sheet()
-    for n in (1, 2):
+    for n in (1, 2, 3):
         stage = json.loads((ROOT / 'content' / f'stage{n}.json').read_text())
         street(stage).img.save(OUT / f'street{n}.png', optimize=True)
     hero.img.save(OUT / 'hero.png')
     aliens.img.save(OUT / 'aliens.png')
     boss_sheet().img.save(OUT / 'boss.png')
+    school_sheet().img.save(OUT / 'school.png')
     import ending
     ending.write(OUT)
 

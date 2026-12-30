@@ -96,6 +96,7 @@ view sprites fx ui s =
         , bottles sprites s at
         , train sprites s at
         , saucer sprites s at
+        , teacher sprites s at
         , rescue sprites s at
         , List.concatMap (alien sprites s at) s.aliens
         , hero sprites s at
@@ -218,6 +219,10 @@ rescue sprites s at =
                     Nothing ->
                         []
 
+            else if s.content.stage.teacher /= Nothing then
+                -- A is off ringing the bell
+                []
+
             else
                 family sprites s.content.stage.rescue.who True ( x + 14, y + 10 - toFloat (modBy 20 n // 10) )
 
@@ -281,6 +286,12 @@ alien sprites s at a =
                 Trolley ->
                     6
 
+                Mimic ->
+                    7
+
+                Pupil ->
+                    8
+
         warning =
             case rules.fire of
                 Just f ->
@@ -290,8 +301,23 @@ alien sprites s at a =
                     False
 
         col =
-            if a.flash > 0 then
+            if not a.revealed then
+                -- the only clue: a small twitch now and then
+                if modBy 150 (a.age + a.id * 37) < 6 then
+                    1
+
+                else
+                    0
+
+            else if a.flash > 0 then
                 3
+
+            else if a.kind == Mimic then
+                if warning then
+                    4
+
+                else
+                    2
 
             else if warning then
                 2
@@ -318,6 +344,13 @@ alien sprites s at a =
 
     else
         [ shapes [ fill (Color.rgba 0 0 0 0.25) ] [ rect ( x - 6, y + 9 ) 12 2 ], body ]
+            ++ (if a.kind == Pupil && warning then
+                    -- she has called this one's name
+                    Font.shadowed (Color.rgb255 0xF8 0xD8 0x78) Font.Center ( x, y - 12 ) "!"
+
+                else
+                    []
+               )
 
 
 heroCol : GameState -> Int
@@ -896,8 +929,155 @@ saucer sprites s at =
             []
 
 
+teacher : Sprites -> GameState -> (Vec -> ( Float, Float )) -> List Renderable
+teacher sprites s at =
+    case ( s.content.stage.teacher, s.teacher ) of
+        ( Just spec, Just t ) ->
+            let
+                total =
+                    toFloat spec.finisherSteps
+
+                -- A rings the bell: class dismissed, and the pupils carry her off
+                k =
+                    case s.phase of
+                        Freed n ->
+                            (total - toFloat n) / total
+
+                        Cleared ->
+                            1
+
+                        _ ->
+                            0
+
+                lift =
+                    max 0 (k - 0.35) ^ 2 * 1400
+
+                gather p =
+                    let
+                        g =
+                            min 1 (k / 0.35)
+                    in
+                    { x = p.x + (spec.x - p.x) * g * 0.8 + toFloat (modBy 3 (s.tick // 3) - 1)
+                    , y = p.y + (spec.y + 10 - p.y) * g * 0.8 - lift
+                    }
+
+                ( x, y ) =
+                    at { x = spec.x, y = spec.y - lift }
+
+                pose =
+                    case t.mode of
+                        State.Calling ->
+                            1
+
+                        State.Chalk ->
+                            2
+
+                        _ ->
+                            0
+
+                row =
+                    if t.flash > 0 && modBy 2 t.flash == 0 then
+                        1
+
+                    else
+                        0
+
+                dizzy =
+                    t.mode == State.Dismissed && k == 0
+
+                body =
+                    case sprites.school of
+                        Just tex ->
+                            [ texture []
+                                ( x - 24
+                                    + (if dizzy then
+                                        toFloat (modBy 2 (s.tick // 6))
+
+                                       else
+                                        0
+                                      )
+                                , y - 26
+                                )
+                                (cell 48 48 pose row tex)
+                            ]
+
+                        Nothing ->
+                            [ shapes [ fill (Color.rgb255 0x9A 0x5A 0xA8) ] [ rect ( x - spec.w / 2, y - spec.h / 2 ) spec.w spec.h ] ]
+
+                ( bx, by ) =
+                    at spec.bell
+
+                ringing =
+                    k > 0 && k < 1
+
+                bellFrame =
+                    if ringing then
+                        modBy 2 (s.tick // 4)
+
+                    else
+                        0
+
+                bellSprite =
+                    case sprites.school of
+                        Just tex ->
+                            [ texture [] ( bx - 8, by - 8 ) (Texture.sprite { x = toFloat (bellFrame * 16), y = 96, width = 16, height = 16 } tex) ]
+
+                        Nothing ->
+                            []
+
+                stampede =
+                    if k > 0 then
+                        case sprites.aliens of
+                            Just tex ->
+                                List.map
+                                    (\p ->
+                                        let
+                                            ( px_, py ) =
+                                                at (gather p)
+                                        in
+                                        texture [] ( px_ - 12, py - 12 ) (cell 24 24 (modBy 2 (s.tick // 5)) 8 tex)
+                                    )
+                                    spec.pupils
+
+                            Nothing ->
+                                []
+
+                    else
+                        []
+
+                ringer =
+                    if k > 0 then
+                        family sprites "A" True ( bx + 14, by + 26 )
+
+                    else
+                        []
+            in
+            bellSprite ++ body ++ stampede ++ ringer
+
+        _ ->
+            []
+
+
 bossBar : GameState -> List Renderable
 bossBar s =
+    (case ( s.content.stage.teacher, s.teacher ) of
+        ( Just spec, Just t ) ->
+            if t.mode == State.Dismissed then
+                []
+
+            else
+                [ shapes [ fill (Color.rgba 0 0 0 0.5) ] [ rect ( 4, 17 ) (viewW - 8) 3 ]
+                , shapes [ fill (Color.rgb255 0x9A 0x74 0xE0) ] [ rect ( 4, 17 ) ((viewW - 8) * max 0 t.hp / spec.hp) 3 ]
+                ]
+
+        _ ->
+            []
+    )
+        ++ saucerBar s
+
+
+saucerBar : GameState -> List Renderable
+saucerBar s =
     (case ( s.content.stage.saucer, s.saucer ) of
         ( Just spec, Just sc ) ->
             if sc.mode == State.Downed then

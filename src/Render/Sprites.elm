@@ -20,6 +20,8 @@ sheet has loaded, the scene draws plain shapes instead.
                  (32 x 24 at y 24: lit, lit, blown out; the open door at x 96),
                  the mothership (96 x 40 at y 48, two frames) and the table front
                  (120 x 40 at y 88).
+    school.png   the teacher, 48 x 48: standing, pointing, about to throw chalk; the
+                 second row in white; then the bell, 16 x 16, two frames, at y 96.
 
 -}
 
@@ -35,6 +37,7 @@ type alias Sprites =
     , home : Maybe Texture
     , room : Maybe Texture
     , ending : Maybe Texture
+    , school : Maybe Texture
     }
 
 
@@ -46,11 +49,12 @@ type Sheet
     | Home
     | Room
     | EndingSheet
+    | School
 
 
 empty : Sprites
 empty =
-    { hero = Nothing, aliens = Nothing, streets = Dict.empty, boss = Nothing, home = Nothing, room = Nothing, ending = Nothing }
+    { hero = Nothing, aliens = Nothing, streets = Dict.empty, boss = Nothing, home = Nothing, room = Nothing, ending = Nothing, school = Nothing }
 
 
 sources : Int -> (Sheet -> Maybe Texture -> msg) -> List (Texture.Source msg)
@@ -61,6 +65,7 @@ sources stages toMsg =
     , Texture.loadFromImageUrl "sprites/home.png" (toMsg Home)
     , Texture.loadFromImageUrl "sprites/room.png" (toMsg Room)
     , Texture.loadFromImageUrl "sprites/ending.png" (toMsg EndingSheet)
+    , Texture.loadFromImageUrl "sprites/school.png" (toMsg School)
     ]
         ++ List.map (\i -> Texture.loadFromImageUrl ("sprites/street" ++ String.fromInt (i + 1) ++ ".png") (toMsg (Street i))) (List.range 0 (stages - 1))
 
@@ -88,6 +93,9 @@ loaded sheet texture sprites =
 
         EndingSheet ->
             { sprites | ending = texture }
+
+        School ->
+            { sprites | school = texture }
 
 
 {-| The backdrop of stage i, counting from 0.

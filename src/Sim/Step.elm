@@ -76,6 +76,7 @@ play input s =
         |> andThen updateAliens
         |> andThen updateBoss
         |> andThen updateSaucer
+        |> andThen updateTeacher
         |> andThen fireGun
         |> andThen moveShots
         |> andThen removeAliens
@@ -150,18 +151,31 @@ onScreen s p =
 -}
 targetable : GameState -> Alien -> Bool
 targetable s a =
-    a.kind /= Trolley && a.age >= s.content.aliens.beamSteps && onScreen s a.pos
+    not (blocks a) && a.age >= s.content.aliens.beamSteps && onScreen s a.pos
 
 
-{-| A rolling trolley's box: it stops bullets and shots like a wall.
+{-| Trolleys, pupils and mimics still pretending to be bins can't be hurt: they stop
+bullets and shots like a wall.
 -}
-trolleyAt : GameState -> Vec -> Bool
-trolleyAt s p =
-    let
-        r =
-            s.content.aliens.trolley
-    in
-    List.any (\a -> a.kind == Trolley && a.hp > 0 && abs (p.x - a.pos.x) < r.w / 2 && abs (p.y - a.pos.y) < r.h / 2) s.aliens
+blocks : Alien -> Bool
+blocks a =
+    a.kind == Trolley || a.kind == Pupil || not a.revealed
+
+
+{-| Something that can't be hurt is in the way. Alien bullets pass pupils and
+mimics, which fire them; trolleys stop everything.
+-}
+blockerAt : (Alien -> Bool) -> GameState -> Vec -> Bool
+blockerAt which s p =
+    List.any
+        (\a ->
+            let
+                r =
+                    Content.rulesFor a.kind s.content.aliens
+            in
+            which a && a.hp > 0 && a.age >= s.content.aliens.beamSteps && abs (p.x - a.pos.x) < r.w / 2 && abs (p.y - a.pos.y) < r.h / 2
+        )
+        s.aliens
 
 
 clampF : Float -> Float -> Float -> Float
@@ -311,7 +325,13 @@ spawnWave i wave s =
                       , bulletSpeed = sp.bulletSpeed
                       , harmless = sp.harmless
                       , wave = i
-                      , age = 0
+                      , age =
+                            -- a mimic is already there, dressed as a bin
+                            if sp.kind == Mimic then
+                                s.content.aliens.beamSteps
+
+                            else
+                                0
                       , flash = 0
                       , dir =
                             if sp.x < viewW / 2 then
@@ -319,6 +339,8 @@ spawnWave i wave s =
 
                             else
                                 -1
+                      , revealed = sp.kind /= Mimic
+                      , volleys = 0
                       }
                         :: acc
                     , ( g2, id + 1 )
@@ -393,7 +415,7 @@ clearWaves s =
                     )
 
         bossAlive =
-            s.boss /= Nothing || s.saucer /= Nothing
+            s.boss /= Nothing || s.saucer /= Nothing || s.teacher /= Nothing
 
         lock =
             if List.isEmpty s.aliens && not pending && not bossAlive then
@@ -479,6 +501,14 @@ updateAlien s bulletCount a0 =
     in
     if a.age < s.content.aliens.beamSteps then
         ( a, [] )
+
+    else if not a.revealed then
+        -- a mimic opens its eye when he comes close, and warns before it fires
+        if Vec.dist a.pos s.hero.pos < rules.reveal && onScreen s a.pos then
+            ( { a | revealed = True, fireIn = (rules.fire |> Maybe.map .warn |> Maybe.withDefault 0) + 1 }, [] )
+
+        else
+            ( a, [] )
 
     else
         let
@@ -573,6 +603,12 @@ move s rules warning a =
         Turret ->
             a.pos
 
+        Mimic ->
+            a.pos
+
+        Pupil ->
+            { x = a.home.x, y = a.home.y + toFloat (round (sin (toFloat (a.age + a.id * 13) / 20))) }
+
         Trolley ->
             -- the saucer's trolleys (dir 0) roll down towards him; the others across
             if a.dir == 0 then
@@ -602,8 +638,19 @@ fire s bulletCount f a =
         ( { a | fireIn = next }, [] )
 
     else if visible && clear && bulletCount < s.content.stage.bulletCap then
-        ( { a | fireIn = a.every }
-        , pattern s f a |> List.take (s.content.stage.bulletCap - bulletCount)
+        let
+            rules =
+                Content.rulesFor a.kind s.content.aliens
+
+            first =
+                if a.volleys == 0 && rules.burst > 0 then
+                    { f | count = rules.burst, spread = f.spread * 0.6 }
+
+                else
+                    f
+        in
+        ( { a | fireIn = a.every, volleys = a.volleys + 1 }
+        , pattern s first a |> List.take (s.content.stage.bulletCap - bulletCount)
         )
 
     else
@@ -775,7 +822,7 @@ moveShots s =
                     if p.x < -8 || p.x > viewW + 8 || p.y < s.camY - 8 || p.y > s.camY + viewH + 8 then
                         ( ( keep, als, es ), dmg )
 
-                    else if inWall solids p || trolleyAt s p then
+                    else if inWall solids p || blockerAt blocks s p then
                         ( ( keep, als, Clink p :: es ), dmg )
 
                     else
@@ -816,7 +863,7 @@ moveShots s =
             else
                 b
     in
-    ( { s | shots = List.reverse shots, aliens = aliens, boss = Maybe.map hurt s.boss, saucer = Maybe.map hurt s.saucer }, evs )
+    ( { s | shots = List.reverse shots, aliens = aliens, boss = Maybe.map hurt s.boss, saucer = Maybe.map hurt s.saucer, teacher = Maybe.map hurt s.teacher }, evs )
 
 
 hitAlien : GameState -> Shot -> List Alien -> Maybe Alien
@@ -830,8 +877,7 @@ hitAlien s shot aliens =
                 in
                 a.hp
                     > 0
-                    && a.kind
-                    /= Trolley
+                    && not (blocks a)
                     && a.age
                     >= s.content.aliens.beamSteps
                     && not (List.member a.id shot.hit)
@@ -874,7 +920,7 @@ moveBullets s =
             s.content.stage.solids
 
         keep b =
-            b.pos.x > -8 && b.pos.x < viewW + 8 && b.pos.y > s.camY - 8 && b.pos.y < s.camY + viewH + 8 && not (inWall solids b.pos) && not (trolleyAt s b.pos)
+            b.pos.x > -8 && b.pos.x < viewW + 8 && b.pos.y > s.camY - 8 && b.pos.y < s.camY + viewH + 8 && not (inWall solids b.pos) && not (blockerAt (\a -> a.kind == Trolley) s b.pos)
     in
     quiet { s | bullets = s.bullets |> List.map (\b -> { b | pos = Vec.add b.pos b.vel }) |> List.filter keep }
 
@@ -905,7 +951,7 @@ hurtHero s =
                         ar =
                             Content.rulesFor a.kind s.content.aliens
                     in
-                    a.age >= s.content.aliens.beamSteps && abs (a.pos.x - h.pos.x) < ar.w / 2 + r.hitbox / 2 && abs (a.pos.y - h.pos.y) < ar.h / 2 + r.hitbox / 2
+                    a.revealed && a.age >= s.content.aliens.beamSteps && abs (a.pos.x - h.pos.x) < ar.w / 2 + r.hitbox / 2 && abs (a.pos.y - h.pos.y) < ar.h / 2 + r.hitbox / 2
                 )
                 s.aliens
     in
@@ -995,6 +1041,7 @@ respawn s =
         , phase = Playing
         , boss = Nothing
         , saucer = Nothing
+        , teacher = Nothing
     }
 
 
@@ -1053,7 +1100,7 @@ rescue s =
             s.content.stage.rescue
 
         bossBeaten =
-            (s.content.stage.boss == Nothing && s.content.stage.saucer == Nothing) || s.bossDone
+            (s.content.stage.boss == Nothing && s.content.stage.saucer == Nothing && s.content.stage.teacher == Nothing) || s.bossDone
 
         allDone =
             Set.size s.cleared == List.length s.content.stage.waves && List.isEmpty s.aliens && bossBeaten
@@ -1235,9 +1282,9 @@ hitsBoss s p =
             overlaps (trainBox spec b) { x = p.x, y = p.y, w = 1, h = 1 }
 
         Nothing ->
-            case activeSaucer s of
-                Just spec ->
-                    overlaps (saucerBox spec) { x = p.x, y = p.y, w = 1, h = 1 }
+            case otherBoss s of
+                Just box ->
+                    overlaps box { x = p.x, y = p.y, w = 1, h = 1 }
 
                 Nothing ->
                     False
@@ -1262,7 +1309,7 @@ bossPoint s from =
             Just { x = clampF (max (b.x + 6) 6) (min (b.x + spec.length - 6) (viewW - 6)) from.x, y = spec.trackY }
 
         Nothing ->
-            activeSaucer s |> Maybe.map (\spec -> { x = clampF (spec.x - spec.w / 2 + 4) (spec.x + spec.w / 2 - 4) from.x, y = spec.y + spec.h / 4 })
+            otherBoss s |> Maybe.map (\b -> { x = clampF (b.x + 4) (b.x + b.w - 4) from.x, y = b.y + b.h * 0.6 })
 
 
 targetPoints : GameState -> Vec -> List Vec
@@ -1361,6 +1408,8 @@ updateSaucer s =
                                           , age = s.content.aliens.beamSteps
                                           , flash = 0
                                           , dir = 0
+                                          , revealed = True
+                                          , volleys = 0
                                           }
                                             :: acc
                                         , id + 1
@@ -1461,3 +1510,159 @@ activeSaucer s =
 saucerBox : Content.SaucerSpec -> Box
 saucerBox spec =
     { x = spec.x - spec.w / 2, y = spec.y - spec.h / 2, w = spec.w, h = spec.h }
+
+
+{-| The box of the saucer or the teacher, while it can be hurt.
+-}
+otherBoss : GameState -> Maybe Box
+otherBoss s =
+    case activeSaucer s of
+        Just spec ->
+            Just (saucerBox spec)
+
+        Nothing ->
+            case ( s.content.stage.teacher, s.teacher ) of
+                ( Just spec, Just t ) ->
+                    if t.mode == State.Assembling || t.mode == State.Dismissed then
+                        Nothing
+
+                    else
+                        Just { x = spec.x - spec.w / 2, y = spec.y - spec.h / 2, w = spec.w, h = spec.h }
+
+                _ ->
+                    Nothing
+
+
+
+-- THE TEACHER IN THE SCHOOL YARD
+
+
+updateTeacher : GameState -> Out
+updateTeacher s =
+    case ( s.content.stage.teacher, s.teacher ) of
+        ( Nothing, _ ) ->
+            quiet s
+
+        ( Just spec, Nothing ) ->
+            if not s.bossDone && s.camY <= spec.at then
+                let
+                    rules =
+                        s.content.aliens.pupil
+
+                    pupils =
+                        List.indexedMap
+                            (\i p ->
+                                { id = s.nextId + i
+                                , kind = Pupil
+                                , pos = p
+                                , home = p
+                                , hp = rules.hp
+                                , fireIn = 100000
+                                , every = 100000
+                                , bulletSpeed = Nothing
+                                , harmless = False
+                                , wave = -1
+                                , age = 0
+                                , flash = 0
+                                , dir = 1
+                                , revealed = True
+                                , volleys = 0
+                                }
+                            )
+                            spec.pupils
+                in
+                ( { s
+                    | teacher = Just { hp = spec.hp, mode = State.Assembling, timer = s.content.aliens.beamSteps + 40, next = 0, flash = 0 }
+                    , aliens = s.aliens ++ pupils
+                    , nextId = s.nextId + List.length pupils
+                    , lock = Just s.camY
+                  }
+                , TrainHorn :: List.map (\p -> Beamed p.pos) pupils
+                )
+
+            else
+                quiet s
+
+        ( Just spec, Just t0 ) ->
+            let
+                t =
+                    { t0 | flash = max 0 (t0.flash - 1), timer = t0.timer - 1 }
+
+                set t2 =
+                    { s | teacher = Just t2 }
+
+                centre =
+                    { x = spec.x, y = spec.y }
+
+                pupils =
+                    List.filter (\a -> a.kind == Pupil) s.aliens |> List.sortBy .id
+
+                -- she calls the roll faster as she tires
+                gap =
+                    round (toFloat spec.rollGap * (0.6 + 0.4 * max 0 t.hp / spec.hp))
+            in
+            if t.hp <= 0 && t.mode /= State.Dismissed then
+                ( { s | teacher = Just { t | mode = State.Dismissed, hp = 0 }, bossDone = True, bullets = [], aliens = [] }
+                , [ BossStunned centre ]
+                )
+
+            else if t.timer > 0 then
+                quiet (set t)
+
+            else
+                case t.mode of
+                    State.Assembling ->
+                        quiet (set { t | mode = State.Calling, timer = gap, next = 0 })
+
+                    State.Calling ->
+                        case List.drop t.next pupils of
+                            pupil :: _ ->
+                                let
+                                    warn =
+                                        s.content.aliens.pupil.fire |> Maybe.map .warn |> Maybe.withDefault 0
+                                in
+                                ( { s
+                                    | teacher = Just { t | timer = gap, next = t.next + 1 }
+                                    , aliens =
+                                        List.map
+                                            (\a ->
+                                                if a.id == pupil.id then
+                                                    { a | fireIn = warn + 1 }
+
+                                                else
+                                                    a
+                                            )
+                                            s.aliens
+                                  }
+                                , []
+                                )
+
+                            [] ->
+                                quiet (set { t | mode = State.Chalk, timer = spec.chalk.warn, next = 0 })
+
+                    State.Chalk ->
+                        let
+                            f =
+                                spec.chalk
+
+                            aim =
+                                Vec.angleOf (Vec.sub s.hero.pos centre)
+
+                            speed =
+                                f.speed * slowFactor s / 60
+
+                            bullets =
+                                if Vec.dist centre s.hero.pos > 24 then
+                                    List.range 0 (f.count - 1)
+                                        |> List.map (\i -> { pos = centre, vel = Vec.fromAngle (aim + (toFloat i - toFloat (f.count - 1) / 2) * f.spread) speed })
+                                        |> List.take (s.content.stage.bulletCap - List.length s.bullets)
+
+                                else
+                                    []
+                        in
+                        ( { s | bullets = s.bullets ++ bullets, teacher = Just { t | mode = State.Calling, timer = gap * 2 } }
+                        , [ AlienShot centre ]
+                        )
+
+                    State.Dismissed ->
+                        quiet s
