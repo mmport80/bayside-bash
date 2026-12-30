@@ -1,4 +1,4 @@
-module Render.Font exposing (Align(..), draw, shadowed, width)
+module Render.Font exposing (Align(..), big, draw, shadowed, width)
 
 {-| A small pixel font, drawn as whole-pixel rectangles so it stays sharp when the
 canvas is scaled up. Capitals and digits are 5 pixels tall; g, j, p, q and y drop
@@ -21,10 +21,27 @@ type Align
 
 
 draw : Color -> Align -> ( Float, Float ) -> String -> Renderable
-draw colour align ( x, y ) str =
+draw =
+    scaled 1
+
+
+{-| Text k times the size, with an ink outline, for the title.
+-}
+big : Int -> Color -> Color -> Align -> ( Float, Float ) -> String -> List Renderable
+big k ink colour align ( x, y ) str =
+    List.map (\( dx, dy ) -> scaled k ink align ( x + dx, y + dy ) str)
+        [ ( -1, 0 ), ( 1, 0 ), ( 0, -1 ), ( 0, 1 ), ( 1, 2 ), ( 2, 2 ), ( 0, 2 ) ]
+        ++ [ scaled k colour align ( x, y ) str ]
+
+
+scaled : Int -> Color -> Align -> ( Float, Float ) -> String -> Renderable
+scaled k colour align ( x, y ) str =
     let
+        kf =
+            toFloat k
+
         w =
-            toFloat (width str)
+            toFloat (width str) * kf
 
         left =
             toFloat
@@ -42,7 +59,7 @@ draw colour align ( x, y ) str =
                 )
 
         top =
-            toFloat (round y - 5)
+            toFloat (round y) - 5 * kf
 
         step c ( cx, acc ) =
             let
@@ -56,7 +73,7 @@ draw colour align ( x, y ) str =
                         |> List.indexedMap
                             (\col p ->
                                 if p == '#' then
-                                    Just (rect ( left + toFloat (cx + col), top + toFloat row ) 1 1)
+                                    Just (rect ( left + toFloat (cx + col) * kf, top + toFloat row * kf ) kf kf)
 
                                 else
                                     Nothing

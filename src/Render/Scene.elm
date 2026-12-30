@@ -108,7 +108,7 @@ view sprites fx ui s =
         , hud s
         , bossBar s
         , stick ui
-        , overlay ui s
+        , overlay sprites ui s
         , perf ui
         ]
 
@@ -570,8 +570,8 @@ panel lines =
         :: List.concat (List.indexedMap (\i l -> Font.shadowed paper Font.Center ( viewW / 2, top + 12 + toFloat i * 9 ) l) lines)
 
 
-overlay : Ui -> GameState -> List Renderable
-overlay ui s =
+overlay : Sprites -> Ui -> GameState -> List Renderable
+overlay sprites ui s =
     case ui.overlay of
         NoOverlay ->
             case ( s.knockout > 0, s.freeze > 0, ui.note ) of
@@ -588,7 +588,7 @@ overlay ui s =
                     []
 
         Title ->
-            panel [ "BAYSIDE BASH", "", "Aliens have taken the road.", "Get everyone home.", "", "Drag anywhere to walk.", "Your gun fires by itself.", "Getting hit makes it better.", "Water washes the goo off.", "", "Tap to start" ]
+            title sprites
 
         Paused ->
             panel [ "Paused", "", "Tap to go on" ]
@@ -598,6 +598,30 @@ overlay ui s =
 
         Banner text ->
             panel [ text ]
+
+
+title : Sprites -> List Renderable
+title sprites =
+    let
+        yellow =
+            Color.rgb255 0xF8 0xD8 0x78
+
+        lines =
+            [ "Aliens have taken the road.", "Get everyone home.", "", "Drag anywhere to walk.", "Your gun fires by itself.", "Getting hit makes it better.", "Water washes the goo off." ]
+    in
+    List.concat
+        [ [ shapes [ fill (Color.rgba 0.05 0.04 0.1 0.6) ] [ rect ( 0, 0 ) viewW viewH ] ]
+        , case sprites.ending of
+            Just tex ->
+                [ texture [] ( 48, 34 ) (Texture.sprite { x = 0, y = 48, width = 96, height = 40 } tex) ]
+
+            Nothing ->
+                []
+        , Font.big 4 ink yellow Font.Center ( viewW / 2, 118 ) "BAYSIDE"
+        , Font.big 4 ink yellow Font.Center ( viewW / 2, 148 ) "BASH"
+        , List.concat (List.indexedMap (\i l -> Font.shadowed paper Font.Center ( viewW / 2, 186 + toFloat i * 10 ) l) lines)
+        , Font.big 2 ink paper Font.Center ( viewW / 2, 290 ) "Tap to start"
+        ]
 
 
 perf : Ui -> List Renderable
