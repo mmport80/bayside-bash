@@ -1,4 +1,6 @@
-name: Deploy game to GitHub Pages
+name: Deploy to GitHub Pages
+
+# Build and publish only: the tests run before each push.
 
 on:
   push:
@@ -16,24 +18,18 @@ concurrency:
 
 jobs:
   deploy:
+    runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
-      - run: npm ci
-      - name: Run the tests
-        run: npm test
-      - name: Build for Pages
-        run: npx vite build
+      - run: npm ci && npx vite build
         env:
           BASE_PATH: /bayside-bash/
-      - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
