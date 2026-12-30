@@ -9,6 +9,8 @@ Drawn at 1x on whole pixels, read by src/Render/Sprites.elm:
                                 frames, warning, white), a blank row, then items:
                                 bottle, bubble with J, J.
     public/sprites/street.png   all of stage 1 (content/stage1.json), 192 px wide.
+    public/sprites/boss.png     the train.
+    home.png, room.png and ending.png come from ending.py.
     art/gen/preview.png         the sheets at 4x, to check by eye.
 
 Rules from the Art style doc: the street is muted and mid-bright, so the three
@@ -738,6 +740,8 @@ def main():
     aliens.img.save(OUT / 'aliens.png')
     st.img.save(OUT / 'street.png', optimize=True)
     boss_sheet().img.save(OUT / 'boss.png')
+    import ending
+    ending.write(OUT)
 
     icons(hero, aliens)
 
@@ -746,7 +750,7 @@ def main():
     prev.alpha_composite(hero.img.resize((hero.w * 4, hero.h * 4), Image.NEAREST), (0, 0))
     prev.alpha_composite(aliens.img.resize((aliens.w * 4, aliens.h * 4), Image.NEAREST), (0, hero.h * 4 + 8))
     prev.save(ROOT / 'art' / 'gen' / 'preview.png')
-    print('wrote hero.png, aliens.png, street.png, preview.png')
+    print('wrote the sprite sheets and preview.png')
 
 
 if __name__ == '__main__':

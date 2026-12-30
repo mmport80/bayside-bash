@@ -1,4 +1,4 @@
-module Render.Scene exposing (Overlay(..), Ui, view)
+module Render.Scene exposing (Overlay(..), Ui, cell, ink, overlay, paper, stick, view)
 
 {-| Draws one frame on the 192 x 400 canvas: the street, bottles, aliens, him, his
 shots, their bullets (always on top and always the brightest thing), effects, the

@@ -64,7 +64,8 @@ type alias GameState =
     }
 
 
-{-| What a knockout goes back to: the checkpoint, and the bottles drunk before it. -}
+{-| What a knockout goes back to: the checkpoint, and the bottles drunk before it.
+-}
 type alias Saved =
     { index : Int, drunk : Set Int }
 
@@ -86,7 +87,8 @@ type alias Boss =
     }
 
 
-{-| Warning says what comes next: a race past, or pulling in to stop. -}
+{-| Warning says what comes next: a race past, or pulling in to stop.
+-}
 type BossMode
     = Warning BossMode
     | Racing
@@ -215,7 +217,8 @@ gun state =
         |> Maybe.withDefault { name = "", interval = 12, pierce = False, homing = False, shots = [] }
 
 
-{-| Placed bottles still lying where they were left, with their numbers. -}
+{-| Placed bottles still lying where they were left, with their numbers.
+-}
 placedBottles : GameState -> List ( Int, Vec )
 placedBottles state =
     state.content.stage.bottles

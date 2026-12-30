@@ -5,10 +5,15 @@ module Content exposing
     , BossSpec
     , Checkpoint
     , Content
+    , Credits
+    , Ending
     , Fire
     , Gun
     , HeroRules
+    , Inside
+    , Outside
     , Pattern(..)
+    , Point
     , Rescue
     , ShotSpec
     , Solid
@@ -20,7 +25,7 @@ module Content exposing
     , rulesFor
     )
 
-{-| Every tunable number, decoded from content/*.json at start-up. Times are in
+{-| Every tunable number, decoded from content/\*.json at start-up. Times are in
 steps (60 a second), speeds in pixels a second, angles in degrees.
 -}
 
@@ -31,6 +36,61 @@ type alias Content =
     { hero : HeroRules
     , aliens : Aliens
     , stage : Stage
+    , ending : Ending
+    }
+
+
+{-| The ending: outside our parents' house, inside at the cake, then the credits.
+Places are in pixels on the 192 x 400 scene, feet positions for people.
+-}
+type alias Ending =
+    { outside : Outside
+    , inside : Inside
+    , credits : Credits
+    }
+
+
+type alias Point =
+    { x : Float, y : Float }
+
+
+type alias Outside =
+    { doorOpens : Int
+    , stepOut : Int
+    , stepSteps : Int
+    , shoutAt : Int
+    , shoutFor : Int
+    , wobbleAt : Int
+    , leaveAt : Int
+    , walkAt : Int
+    , mothership : Point
+    , start : Point
+    , door : Point
+    , doorRadius : Float
+    , minY : Float
+    , maxY : Float
+    , edge : Float
+    , wall : ( Float, Float )
+    , gate : ( Float, Float )
+    , autoAfter : Int
+    , family : List ( String, Point )
+    }
+
+
+type alias Inside =
+    { blowAt : Int
+    , outAt : Int
+    , creditsAt : Int
+    , table : Point
+    , cake : Point
+    , family : List ( String, Point )
+    }
+
+
+type alias Credits =
+    { speed : Float
+    , hold : Int
+    , lines : List ( Float, String )
     }
 
 
@@ -136,7 +196,8 @@ type alias Checkpoint =
     { x : Float, y : Float }
 
 
-{-| Something upright. A low solid stops him but lets bullets pass. -}
+{-| Something upright. A low solid stops him but lets bullets pass.
+-}
 type alias Solid =
     { kind : String, x : Float, y : Float, w : Float, h : Float, low : Bool }
 
@@ -221,10 +282,72 @@ optional name d fallback =
 
 decoder : Decoder Content
 decoder =
-    D.map3 Content
+    D.map4 Content
         (D.field "hero" heroDecoder)
         (D.field "aliens" aliensDecoder)
         (D.field "stage" stageDecoder)
+        (D.field "ending" endingDecoder)
+
+
+point : Decoder Point
+point =
+    D.map2 Point (D.index 0 D.float) (D.index 1 D.float)
+
+
+pair : Decoder ( Float, Float )
+pair =
+    D.map2 Tuple.pair (D.index 0 D.float) (D.index 1 D.float)
+
+
+endingDecoder : Decoder Ending
+endingDecoder =
+    D.map3 Ending
+        (D.field "outside" outsideDecoder)
+        (D.field "inside" insideDecoder)
+        (D.field "credits" creditsDecoder)
+
+
+outsideDecoder : Decoder Outside
+outsideDecoder =
+    D.succeed Outside
+        |> field "doorOpens" D.int
+        |> field "stepOut" D.int
+        |> field "stepSteps" D.int
+        |> field "shoutAt" D.int
+        |> field "shoutFor" D.int
+        |> field "wobbleAt" D.int
+        |> field "leaveAt" D.int
+        |> field "walkAt" D.int
+        |> field "mothership" point
+        |> field "start" point
+        |> field "door" point
+        |> field "doorRadius" D.float
+        |> field "minY" D.float
+        |> field "maxY" D.float
+        |> field "edge" D.float
+        |> field "wall" pair
+        |> field "gate" pair
+        |> field "autoAfter" D.int
+        |> field "family" (D.keyValuePairs point)
+
+
+insideDecoder : Decoder Inside
+insideDecoder =
+    D.succeed Inside
+        |> field "blowAt" D.int
+        |> field "outAt" D.int
+        |> field "creditsAt" D.int
+        |> field "table" point
+        |> field "cake" point
+        |> field "family" (D.keyValuePairs point)
+
+
+creditsDecoder : Decoder Credits
+creditsDecoder =
+    D.map3 Credits
+        (D.field "speed" D.float)
+        (D.field "hold" D.int)
+        (D.field "lines" (D.list (D.map2 Tuple.pair (D.index 0 D.float) (D.index 1 D.string))))
 
 
 heroDecoder : Decoder HeroRules

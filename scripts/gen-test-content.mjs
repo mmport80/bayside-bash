@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 
 const read = (f) => JSON.parse(readFileSync(new URL(`../content/${f}`, import.meta.url)))
-const json = JSON.stringify({ hero: read('hero.json'), aliens: read('aliens.json'), stage: read('stage1.json') })
+const json = JSON.stringify({ hero: read('hero.json'), aliens: read('aliens.json'), stage: read('stage1.json'), ending: read('ending.json') })
 writeFileSync(
   new URL('../tests/RealContent.elm', import.meta.url),
   `module RealContent exposing (json)

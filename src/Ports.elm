@@ -9,5 +9,6 @@ import Json.Encode as E
 port vibrate : Int -> Cmd msg
 
 
-{-| A list of commands for js/audio.js, built by Sound. -}
+{-| A list of commands for js/audio.js, built by Sound.
+-}
 port audio : E.Value -> Cmd msg

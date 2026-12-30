@@ -54,7 +54,8 @@ angleOf v =
     atan2 v.y v.x * 180 / pi
 
 
-{-| The signed turn from a to b, between -180 and 180. -}
+{-| The signed turn from a to b, between -180 and 180.
+-}
 angleDiff : Float -> Float -> Float
 angleDiff a b =
     let

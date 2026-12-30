@@ -13,7 +13,8 @@ import Sim.State as State exposing (Alien, Bullet, GameEvent(..), GameState, Pha
 import Sim.Vec as Vec exposing (Vec)
 
 
-{-| The stick: a direction and a strength, as a vector no longer than 1. -}
+{-| The stick: a direction and a strength, as a vector no longer than 1.
+-}
 type alias Input =
     { x : Float, y : Float }
 
@@ -123,7 +124,8 @@ blocked solids box =
     List.any (\s -> overlaps (solidBox s) box) solids
 
 
-{-| Bullets and shots stop at anything upright. -}
+{-| Bullets and shots stop at anything upright.
+-}
 inWall : List Solid -> Vec -> Bool
 inWall solids p =
     List.any (\s -> not s.low && p.x >= s.x && p.x < s.x + s.w && p.y >= s.y && p.y < s.y + s.h) solids
@@ -143,7 +145,8 @@ onScreen s p =
     p.x >= 0 && p.x <= viewW && p.y >= s.camY && p.y <= s.camY + viewH
 
 
-{-| Beamed down and in view: something to shoot at. -}
+{-| Beamed down and in view: something to shoot at.
+-}
 targetable : GameState -> Alien -> Bool
 targetable s a =
     a.age >= s.content.aliens.beamSteps && onScreen s a.pos
@@ -802,9 +805,13 @@ hitAlien s shot aliens =
                     >= s.content.aliens.beamSteps
                     && not (List.member a.id shot.hit)
                     && abs (shot.pos.x - a.pos.x)
-                    < rules.w / 2 + 2
+                    < rules.w
+                    / 2
+                    + 2
                     && abs (shot.pos.y - a.pos.y)
-                    < rules.h / 2 + 3
+                    < rules.h
+                    / 2
+                    + 3
             )
         |> List.head
 
@@ -1160,7 +1167,8 @@ doorFans s spec b =
             )
 
 
-{-| The train is dangerous and can be hurt while it is on the tracks in view. -}
+{-| The train is dangerous and can be hurt while it is on the tracks in view.
+-}
 activeBoss : GameState -> Maybe ( Content.BossSpec, State.Boss )
 activeBoss s =
     case ( s.content.stage.boss, s.boss ) of
@@ -1208,7 +1216,8 @@ byTrain s =
             False
 
 
-{-| The nearest point of the train to aim at, if it can be hurt. -}
+{-| The nearest point of the train to aim at, if it can be hurt.
+-}
 bossPoint : GameState -> Vec -> Maybe Vec
 bossPoint s from =
     activeBoss s

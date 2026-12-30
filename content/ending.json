@@ -1,0 +1,58 @@
+{
+ "outside": {
+  "doorOpens": 50,
+  "stepOut": 70,
+  "stepSteps": 40,
+  "shoutAt": 120,
+  "shoutFor": 130,
+  "wobbleAt": 150,
+  "leaveAt": 230,
+  "walkAt": 320,
+  "mothership": [48, 34],
+  "start": [96, 386],
+  "door": [96, 262],
+  "doorRadius": 8,
+  "minY": 258,
+  "maxY": 392,
+  "edge": 6,
+  "wall": [334, 348],
+  "gate": [86, 106],
+  "autoAfter": 300,
+  "family": {
+   "dad": [66, 268],
+   "mum": [80, 270],
+   "C": [114, 268],
+   "A": [128, 272],
+   "J": [112, 282]
+  }
+ },
+ "inside": {
+  "blowAt": 120,
+  "outAt": 150,
+  "creditsAt": 860,
+  "table": [36, 246],
+  "cake": [124, 246],
+  "family": {
+   "dad": [24, 258],
+   "mum": [44, 258],
+   "hero": [96, 258],
+   "C": [158, 258],
+   "J": [74, 312],
+   "A": [120, 312]
+  }
+ },
+ "credits": {
+  "speed": 1.5,
+  "hold": 240,
+  "lines": [
+   [3110, "BAYSIDE BASH"],
+   [2960, "Sutton Park"],
+   [2560, "Starring"],
+   [2548, "J   C   A"],
+   [2536, "and the whole family"],
+   [1500, "The Lamb Chop"],
+   [620, "Bayside station"],
+   [180, "THE END"]
+  ]
+ }
+}

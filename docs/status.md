@@ -11,10 +11,12 @@ bubble rescue, a results screen with the tuning numbers, layered music and effec
 and the `?test=bullets` bullet test.
 
 Not built yet: mimics and turret pods, helpers,
-stages 2 to 4, the ending, hard mode, gamepad, settings and saves.
+stages 2 to 4, the mothership fight, hard mode, gamepad, settings and saves.
 
 ## Where the code differs from the doc
 
 - The train is hit at its open doors only; a stun ends the fight, then J's bubble appears.
 - Aliens beam down over half a second before they can shoot or be shot.
 - A fire is cancelled, not delayed, if he is within 24 px or the bullet cap is reached.
+- The ending follows stage 1 directly, as the schedule allows, and all the family is there.
+- Credits run over the stage 1 street; the results come after them.

@@ -10,12 +10,14 @@ import Browser.Events as Events
 import Canvas
 import Canvas.Texture exposing (Texture)
 import Content exposing (Content)
+import Ending exposing (Ending)
 import Fx exposing (Fx)
 import Html exposing (Html, div, text)
 import Html.Attributes exposing (style)
 import Html.Events
 import Json.Decode as D
 import Ports
+import Render.Ending as RenderEnding
 import Render.Scene as Scene exposing (Overlay(..))
 import Render.Sprites as Sprites exposing (Sprites)
 import Set exposing (Set)
@@ -49,6 +51,7 @@ type Screen
     = TitleScreen
     | Playing
     | PausedScreen
+    | EndingScreen Ending
     | Done
 
 
@@ -157,7 +160,8 @@ stepMs =
     1000 / 60
 
 
-{-| CSS pixels per game pixel: the biggest whole number of device pixels that fits. -}
+{-| CSS pixels per game pixel: the biggest whole number of device pixels that fits.
+-}
 scaleOf : Game -> Float
 scaleOf g =
     let
@@ -327,6 +331,13 @@ pointerDown id p g =
         Done ->
             restart g
 
+        EndingScreen e ->
+            if e.phase == Ending.Credits then
+                ( { g | screen = EndingScreen (Ending.skip e) }, Cmd.none )
+
+            else
+                ( { g | pointer = Just { id = id, origin = p, current = p } }, Cmd.none )
+
         Playing ->
             let
                 gp =
@@ -403,6 +414,13 @@ keyDown key g =
             else
                 ( g, Cmd.none )
 
+        ( _, EndingScreen e ) ->
+            if key == " " || key == "Enter" then
+                ( { g | screen = EndingScreen (Ending.skip e) }, Cmd.none )
+
+            else
+                ( g, Cmd.none )
+
         ( _, Playing ) ->
             if not g.flags.debugKeys then
                 ( g, Cmd.none )
@@ -436,11 +454,15 @@ keyDown key g =
                             "n" ->
                                 noted "Next checkpoint" { g | state = jump s }
 
+                            "e" ->
+                                startEnding g
+
                             _ ->
                                 ( g, Cmd.none )
 
 
-{-| Debug: move him and the camera to the next checkpoint. -}
+{-| Debug: move him and the camera to the next checkpoint.
+-}
 jump : GameState -> GameState
 jump s =
     let
@@ -573,82 +595,157 @@ frame : Float -> Game -> ( Game, Cmd Msg )
 frame dt g0 =
     let
         g =
-            { g0 | note = g0.note |> Maybe.andThen (\( t, n ) -> if n <= 1 then Nothing else Just ( t, n - 1 )) }
+            { g0
+                | note =
+                    g0.note
+                        |> Maybe.andThen
+                            (\( t, n ) ->
+                                if n <= 1 then
+                                    Nothing
+
+                                else
+                                    Just ( t, n - 1 )
+                            )
+            }
     in
-    if g.screen /= Playing then
-        ( { g | acc = 0 }, Cmd.none )
+    case g.screen of
+        Playing ->
+            playFrame dt g
+
+        EndingScreen e ->
+            endingFrame dt e g
+
+        _ ->
+            ( { g | acc = 0 }, Cmd.none )
+
+
+{-| How many fixed steps this frame holds, and the time left over.
+-}
+steps : Float -> Game -> ( Int, Float )
+steps dt g =
+    let
+        real =
+            min dt 250
+
+        acc =
+            g.acc
+                + (if g.slow then
+                    real / 4
+
+                   else
+                    real
+                  )
+
+        n =
+            min 4 (floor (acc / stepMs))
+    in
+    ( n
+    , if n == 4 then
+        0
+
+      else
+        acc - toFloat n * stepMs
+    )
+
+
+startEnding : Game -> ( Game, Cmd Msg )
+startEnding g =
+    let
+        ( e, cues ) =
+            Ending.init g.content g.state.hero.hits
+    in
+    ( { g | screen = EndingScreen e, pointer = Nothing, acc = 0 }, Sound.ending cues )
+
+
+endingFrame : Float -> Ending -> Game -> ( Game, Cmd Msg )
+endingFrame dt e0 g =
+    let
+        ( n, leftover ) =
+            steps dt g
+
+        inp =
+            input g
+
+        ( e, cues ) =
+            List.foldl
+                (\_ ( e1, cs ) ->
+                    let
+                        ( e2, more ) =
+                            Ending.step g.content inp e1
+                    in
+                    ( e2, cs ++ more )
+                )
+                ( e0, [] )
+                (List.range 1 n)
+    in
+    ( { g
+        | acc = leftover
+        , screen =
+            if e.phase == Ending.Over then
+                Done
+
+            else
+                EndingScreen e
+        , pointer =
+            if e.phase /= e0.phase then
+                Nothing
+
+            else
+                g.pointer
+      }
+    , Sound.ending cues
+    )
+
+
+playFrame : Float -> Game -> ( Game, Cmd Msg )
+playFrame dt g =
+    let
+        ( n, leftover ) =
+            steps dt g
+
+        inp =
+            input g
+
+        ( state, fx, events ) =
+            List.foldl
+                (\_ ( s, f, evs ) ->
+                    let
+                        ( s2, more ) =
+                            Step.step inp
+                                (if g.flags.stress then
+                                    Stress.topUp s
+
+                                 else
+                                    s
+                                )
+                    in
+                    ( s2, Fx.tick (Fx.react more f), evs ++ more )
+                )
+                ( g.state, g.fx, [] )
+                (List.range 1 n)
+
+        cleared =
+            List.member StageCleared events
+
+        buzz =
+            if List.any isKnockout events then
+                Ports.vibrate 80
+
+            else if List.any isHit events then
+                Ports.vibrate 30
+
+            else
+                Cmd.none
+
+        played =
+            { g | state = state, fx = fx, acc = leftover }
+    in
+    if cleared then
+        startEnding played
+            |> Tuple.mapSecond (\c -> Cmd.batch [ Sound.fromEvents events, c ])
 
     else
-        let
-            real =
-                min dt 250
-
-            acc =
-                g.acc
-                    + (if g.slow then
-                        real / 4
-
-                       else
-                        real
-                      )
-
-            n =
-                min 4 (floor (acc / stepMs))
-
-            leftover =
-                if n == 4 then
-                    0
-
-                else
-                    acc - toFloat n * stepMs
-
-            inp =
-                input g
-
-            ( state, fx, events ) =
-                List.foldl
-                    (\_ ( s, f, evs ) ->
-                        let
-                            ( s2, more ) =
-                                Step.step inp
-                                    (if g.flags.stress then
-                                        Stress.topUp s
-
-                                     else
-                                        s
-                                    )
-                        in
-                        ( s2, Fx.tick (Fx.react more f), evs ++ more )
-                    )
-                    ( g.state, g.fx, [] )
-                    (List.range 1 n)
-
-            cleared =
-                List.member StageCleared events
-
-            buzz =
-                if List.any isKnockout events then
-                    Ports.vibrate 80
-
-                else if List.any isHit events then
-                    Ports.vibrate 30
-
-                else
-                    Cmd.none
-        in
-        ( { g
-            | state = state
-            , fx = fx
-            , acc = leftover
-            , screen =
-                if cleared then
-                    Done
-
-                else
-                    g.screen
-          }
-        , Cmd.batch [ Sound.fromEvents events, buzz ]
-        )
+        ( played, Cmd.batch [ Sound.fromEvents events, buzz ] )
 
 
 isHit : GameEvent -> Bool
@@ -747,6 +844,9 @@ view model =
                             Done ->
                                 Results (results g.state)
 
+                            EndingScreen _ ->
+                                NoOverlay
+
                             Playing ->
                                 NoOverlay
                     , hitboxes = g.hitboxes
@@ -793,7 +893,13 @@ view model =
                     , style "height" (size viewH)
                     , style "image-rendering" "pixelated"
                     ]
-                    (Scene.view g.sprites g.fx ui g.state)
+                    (case g.screen of
+                        EndingScreen e ->
+                            RenderEnding.view g.content g.sprites e ++ Scene.stick ui
+
+                        _ ->
+                            Scene.view g.sprites g.fx ui g.state
+                    )
                 ]
 
 

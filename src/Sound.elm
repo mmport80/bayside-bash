@@ -1,10 +1,11 @@
-module Sound exposing (fromEvents, music, unlocked)
+module Sound exposing (ending, fromEvents, music, unlocked)
 
 {-| Turns game events into commands for js/audio.js. The music has one layer per hit,
 so it is told the gun level whenever that changes.
 -}
 
 import Content exposing (AlienKind(..))
+import Ending
 import Json.Encode as E
 import Ports
 import Sim.State exposing (GameEvent(..))
@@ -27,6 +28,26 @@ fromEvents events =
 music : Int -> Cmd msg
 music level =
     Ports.audio (E.list identity [ musicCue level ])
+
+
+ending : List Ending.Cue -> Cmd msg
+ending cues =
+    if List.isEmpty cues then
+        Cmd.none
+
+    else
+        Ports.audio
+            (E.list
+                (\c ->
+                    case c of
+                        Ending.Sfx name ->
+                            sfx name 0
+
+                        Ending.Music level ->
+                            musicCue level
+                )
+                cues
+            )
 
 
 unlocked : Cmd msg
@@ -104,7 +125,8 @@ cue ev =
             [ sfx "stunned" 0, musicCue -1 ]
 
 
-{-| One of each cue per frame is plenty. -}
+{-| One of each cue per frame is plenty.
+-}
 dedupe : List String -> List E.Value -> List E.Value
 dedupe seen cues =
     case cues of

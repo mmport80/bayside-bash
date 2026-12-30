@@ -39,7 +39,8 @@ the code differs from the doc.
 
 - `nix develop`, then `npm ci --ignore-scripts` (on arm64 link nix's elm into
   `node_modules/.bin`), `npx vite` to play, `npx elm-test` to test,
-  `python art/gen/sprites.py` after changing the art or `content/stage1.json`.
+  `python art/gen/sprites.py` after changing the art or `content/stage1.json`
+  (it also runs `art/gen/ending.py` for the house, the room and the family).
 - URL switches: `?debug` enables debug keys (0 to 4 set hits, i invincible, h hitboxes,
-  m slow motion, g aim help, b stepping back, n next checkpoint); `?aim=off`,
+  m slow motion, g aim help, b stepping back, n next checkpoint, e the ending); `?aim=off`,
   `?back=off`, `?shake=off`; `?test=bullets` runs the 60-second bullet test.

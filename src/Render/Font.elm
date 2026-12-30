@@ -71,7 +71,8 @@ draw colour align ( x, y ) str =
     shapes [ fill colour ] (String.foldl step ( 0, [] ) str |> Tuple.second)
 
 
-{-| Text with a dark 1-pixel shadow below and to the right, for text over the scene. -}
+{-| Text with a dark 1-pixel shadow below and to the right, for text over the scene.
+-}
 shadowed : Color -> Align -> ( Float, Float ) -> String -> List Renderable
 shadowed colour align ( x, y ) str =
     [ draw (Color.rgba 0.08 0.06 0.04 0.75) align ( x + 1, y + 1 ) str
@@ -79,7 +80,8 @@ shadowed colour align ( x, y ) str =
     ]
 
 
-{-| The width of a string in pixels, without the gap after the last glyph. -}
+{-| The width of a string in pixels, without the gap after the last glyph.
+-}
 width : String -> Int
 width str =
     String.foldl (\c acc -> acc + (glyph c).w + 1) 0 str - 1 |> max 0

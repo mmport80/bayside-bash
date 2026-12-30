@@ -3,6 +3,7 @@ import { Elm } from '../src/Main.elm'
 import hero from '../content/hero.json'
 import aliens from '../content/aliens.json'
 import stage from '../content/stage1.json'
+import ending from '../content/ending.json'
 import { handle as playAudio } from './audio.js'
 
 // The canvas is a true 192 x 400 backing store that CSS scales by a whole number with
@@ -17,7 +18,7 @@ const off = (name) => params.get(name) === 'off'
 const app = Elm.Main.init({
   node: document.getElementById('app'),
   flags: {
-    content: { hero, aliens, stage },
+    content: { hero, aliens, stage, ending },
     seed: (Math.random() * 0x7fffffff) | 0,
     width: window.innerWidth,
     height: window.innerHeight,

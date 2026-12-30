@@ -225,6 +225,41 @@ function sfx(name, lvl) {
       noise({ at, dur: 0.6, vol: 0.5, freq: 2500, to: 150, out })
       for (let k = 0; k < 16; k++) noise({ at: at + 0.4 + k * 0.06, dur: 0.05, vol: 0.25, filter: 'bandpass', freq: 1600, out })
       break
+    case 'ufo':
+      for (let k = 0; k < 6; k++) tone({ type: 'sine', freq: 90, to: 120, at: at + k * 0.5, dur: 0.5, vol: 0.12, out })
+      break
+    case 'door':
+      tone({ type: 'triangle', freq: 220, to: 330, at, dur: 0.35, vol: 0.08, out })
+      noise({ at: at + 0.3, dur: 0.08, vol: 0.2, freq: 600, out })
+      break
+    case 'shout':
+      noise({ at, dur: 0.5, vol: 0.25, filter: 'bandpass', freq: 900, q: 1.5, out })
+      ;[57, 60, 64].forEach((n) => tone({ duty: 0.5, freq: hz(n), to: hz(n + 5), at, dur: 0.5, vol: 0.12, out }))
+      break
+    case 'leave':
+      tone({ type: 'sine', freq: 200, to: 1600, at, dur: 1.6, vol: 0.15, out })
+      for (let k = 0; k < 12; k++) tone({ duty: 0.25, freq: hz(76 + (k % 4) * 3), at: at + k * 0.12, dur: 0.06, vol: 0.06, out })
+      break
+    case 'blow':
+      noise({ at, dur: 0.5, vol: 0.3, filter: 'bandpass', freq: 1800, to: 600, out })
+      break
+    case 'birthday': {
+      // the traditional tune, three in a bar
+      const b = 0.42
+      const tune = [
+        [67, 0.75], [67, 0.25], [69, 1], [67, 1], [72, 1], [71, 2],
+        [67, 0.75], [67, 0.25], [69, 1], [67, 1], [74, 1], [72, 2],
+        [67, 0.75], [67, 0.25], [79, 1], [76, 1], [72, 1], [71, 1], [69, 2],
+        [77, 0.75], [77, 0.25], [76, 1], [72, 1], [74, 1], [72, 3],
+      ]
+      let t = at + 0.3
+      for (const [n, d] of tune) {
+        tone({ duty: 0.25, freq: hz(n), at: t, dur: d * b * 0.9, vol: 0.16, out })
+        tone({ type: 'triangle', freq: hz(n - 12), at: t, dur: d * b * 0.9, vol: 0.1, out })
+        t += d * b
+      }
+      break
+    }
     case 'rescue':
     case 'clear':
       ;[60, 64, 67, 72, 76, 79, 84].forEach((n, k) => tone({ duty: 0.25, freq: hz(n), at: at + k * 0.07, dur: 0.1, vol: 0.18, out }))
