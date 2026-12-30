@@ -396,6 +396,60 @@ def aliens_sheet():
     return cv
 
 
+# ---------------------------------------------------------------- the train
+TRAIN = [rgb("#1e4a36"), rgb("#2e6e4c"), rgb("#4a9068"), rgb("#7ab894")]
+TRAIN_BAND = rgb("#d8c050")
+
+
+def carriage(cv, ox, oy, doors_open, engine):
+    """64 x 32, the body on rows 4 to 27, the front of the engine facing right."""
+    top, h = oy + 4, 24
+    cv.rect(ox, top, 64, h, TRAIN[1])
+    cv.rect(ox, top, 64, 3, TRAIN[2])
+    cv.rect(ox, top + 1, 64, 1, TRAIN[3])
+    cv.rect(ox, top + h - 4, 64, 4, TRAIN[0])
+    cv.rect(ox, top + 14, 64, 2, TRAIN_BAND)
+    for wx in range(ox + 4, ox + 60, 12):
+        cv.rect(wx, top + 5, 8, 7, GLASS[1])
+        cv.put(wx + 1, top + 6, GLASS[2])
+    # alien passengers peering out
+    for k, wx in enumerate(range(ox + 4, ox + 60, 12)):
+        if (k + (1 if engine else 0)) % 2 == 0:
+            cv.ellipse(wx + 4, top + 9, 2.5, 2.5, VIOLET[1])
+            cv.put(wx + 4, top + 9, WHITE)
+    if engine:
+        cv.rect(ox + 52, top, 12, h, TRAIN[1])
+        cv.rect(ox + 54, top + 4, 9, 9, GLASS[0])
+        cv.ellipse(ox + 58, top + 8, 3.5, 3.5, WHITE)
+        cv.rect(ox + 58, top + 7, 2, 2, INK)
+        cv.rect(ox + 62, top + 18, 2, 3, rgb("#fff0a0"))
+        for _ in range(10):
+            cv.put(ox + 40 + random.randint(0, 22), top + random.randint(0, h - 1), GOO[1])
+    dx = ox + 28
+    if doors_open:
+        cv.rect(dx, top + 3, 8, h - 6, INK)
+        cv.rect(dx + 2, top + 8, 4, 4, VIOLET[2])
+        cv.put(dx + 3, top + 9, EYE_WARN)
+        cv.put(dx + 4, top + 9, EYE_WARN)
+    else:
+        cv.rect(dx, top + 3, 8, h - 6, TRAIN[2])
+        cv.rect(dx + 3, top + 3, 1, h - 6, TRAIN[0])
+    for wx in (ox + 10, ox + 50):
+        cv.rect(wx, top + h, 6, 2, METAL[0])
+
+
+def boss_sheet():
+    cv = Canvas(64 * 3, 32 * 2)
+    for col, (opened, engine) in enumerate([(False, True), (False, False), (True, False)]):
+        for row in range(2):
+            carriage(cv, col * 64, row * 32, opened, engine)
+            outline_rect(cv, col * 64, row * 32 + 4, 64, 24)
+            if row == 1:
+                for (x, y) in silhouette(cv, col * 64, 32, 64, 32):
+                    cv.put(x, y, WHITE)
+    return cv
+
+
 # ---------------------------------------------------------------- the street
 def street(stage):
     W, H = 192, int(stage['length'])
@@ -471,14 +525,19 @@ def street(stage):
                     cv.rect(0, j, W, 1, SLAB[0])
             for i in range(0, W, 16):
                 cv.rect(i, y0, 1, h, SLAB[0])
-            # tracks above the platform edge
-            noise_fill(0, 0, W, 330, BALLAST, 0.4)
-            for j in range(0, 330, 6):
-                cv.rect(0, j, W, 2, SLEEPER)
-            for rx in (40, 76, 116, 152):
-                cv.rect(rx, 0, 2, 330, RAIL)
-            cv.rect(0, 334, W, 2, YELLOW)
-            cv.rect(0, 330, W, 4, KERB)
+            # one track above the platform edge; above it, the far fence
+            noise_fill(0, 0, W, 290, BALLAST, 0.4)
+            ty = stage["boss"]["trackY"]
+            for i in range(0, W, 6):
+                cv.rect(i, ty - 10, 2, 20, SLEEPER)
+            cv.rect(0, ty - 7, W, 2, RAIL)
+            cv.rect(0, ty + 6, W, 2, RAIL)
+            cv.rect(0, 0, W, ty - 26, HEDGE[0])
+            for i in range(0, W, 4):
+                cv.rect(i, ty - 30, 1, 6, METAL[1])
+            cv.rect(0, ty - 30, W, 1, METAL[2])
+            cv.rect(0, 290, W, 4, KERB)
+            cv.rect(0, 296, W, 2, YELLOW)
 
     # his front path and drive
     cv.rect(84, 3060, 24, 90, PATH[1])
@@ -678,6 +737,7 @@ def main():
     hero.img.save(OUT / 'hero.png')
     aliens.img.save(OUT / 'aliens.png')
     st.img.save(OUT / 'street.png', optimize=True)
+    boss_sheet().img.save(OUT / 'boss.png')
 
     icons(hero, aliens)
 

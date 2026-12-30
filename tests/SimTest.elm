@@ -351,8 +351,19 @@ bot drinks s =
                     Vec.sub p h.pos
 
                 _ ->
-                    case ( s.lock, nearest s ) of
-                        ( Just _, Just a ) ->
+                    case ( s.lock, nearest s, s.content.stage.boss ) of
+                        ( Just _, Nothing, Just spec ) ->
+                            -- hold the platform below the tracks, facing up
+                            if h.pos.y < spec.trackY + 50 then
+                                { x = 0, y = 0.3 }
+
+                            else if h.pos.y > spec.trackY + 90 then
+                                { x = 0, y = -1 }
+
+                            else
+                                { x = 0, y = 0 }
+
+                        ( Just _, Just a, _ ) ->
                             -- face the nearest alien, keeping its distance
                             let
                                 to =

@@ -215,6 +215,16 @@ function sfx(name, lvl) {
     case 'knockout':
       ;[67, 63, 60, 55].forEach((n, k) => tone({ duty: 0.5, freq: hz(n), at: at + k * 0.12, dur: 0.11, vol: 0.2, out }))
       break
+    case 'horn':
+      ;[0, 0.35].forEach((d) => {
+        tone({ duty: 0.5, freq: hz(64), at: at + d, dur: 0.28, vol: 0.14, out })
+        tone({ duty: 0.5, freq: hz(68), at: at + d, dur: 0.28, vol: 0.1, out })
+      })
+      break
+    case 'stunned':
+      noise({ at, dur: 0.6, vol: 0.5, freq: 2500, to: 150, out })
+      for (let k = 0; k < 16; k++) noise({ at: at + 0.4 + k * 0.06, dur: 0.05, vol: 0.25, filter: 'bandpass', freq: 1600, out })
+      break
     case 'rescue':
     case 'clear':
       ;[60, 64, 67, 72, 76, 79, 84].forEach((n, k) => tone({ duty: 0.25, freq: hz(n), at: at + k * 0.07, dur: 0.1, vol: 0.18, out }))

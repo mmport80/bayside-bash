@@ -73,6 +73,7 @@ play input s =
         |> andThen triggerWaves
         |> andThen reachCheckpoints
         |> andThen updateAliens
+        |> andThen updateBoss
         |> andThen fireGun
         |> andThen moveShots
         |> andThen removeAliens
@@ -376,8 +377,11 @@ clearWaves s =
                                 False
                     )
 
+        bossAlive =
+            s.boss /= Nothing
+
         lock =
-            if List.isEmpty s.aliens && not pending then
+            if List.isEmpty s.aliens && not pending && not bossAlive then
                 Nothing
 
             else
@@ -631,7 +635,7 @@ fireGun s =
             h.cooldown - 1
 
         anyTarget =
-            List.any (targetable s) s.aliens
+            List.any (targetable s) s.aliens || bossPoint s h.pos /= Nothing
     in
     if cooldown > 0 then
         quiet { s | hero = { h | cooldown = cooldown } }
@@ -678,9 +682,8 @@ volley s =
 
         bend =
             if s.debug.aimHelp then
-                s.aliens
-                    |> List.filter (targetable s)
-                    |> List.map (\a -> ( Vec.angleDiff base (Vec.angleOf (Vec.sub a.pos h.pos)), Vec.dist a.pos h.pos ))
+                targetPoints s h.pos
+                    |> List.map (\p -> ( Vec.angleDiff base (Vec.angleOf (Vec.sub p h.pos)), Vec.dist p h.pos ))
                     |> List.filter (\( d, _ ) -> abs d <= r.aimCone)
                     |> List.sortBy Tuple.second
                     |> List.head
@@ -713,16 +716,16 @@ moveShots s =
         solids =
             s.content.stage.solids
 
-        targets =
-            List.filter (targetable s) s.aliens
+        targets p =
+            targetPoints s p
 
-        ( shots, aliens, evs ) =
+        ( ( shots, aliens, evs ), bossDamage ) =
             List.foldl
-                (\shot ( keep, als, es ) ->
+                (\shot ( ( keep, als, es ), dmg ) ->
                     let
                         steered =
                             if shot.homing then
-                                home s targets shot
+                                home s (targets shot.pos) shot
 
                             else
                                 shot
@@ -734,15 +737,19 @@ moveShots s =
                             moved.pos
                     in
                     if p.x < -8 || p.x > viewW + 8 || p.y < s.camY - 8 || p.y > s.camY + viewH + 8 then
-                        ( keep, als, es )
+                        ( ( keep, als, es ), dmg )
 
                     else if inWall solids p then
-                        ( keep, als, Clink p :: es )
+                        ( ( keep, als, Clink p :: es ), dmg )
 
                     else
                         case hitAlien s moved als of
                             Nothing ->
-                                ( moved :: keep, als, es )
+                                if hitsBoss s p then
+                                    ( ( keep, als, AlienHurt p :: es ), dmg + moved.damage )
+
+                                else
+                                    ( ( moved :: keep, als, es ), dmg )
 
                             Just a ->
                                 let
@@ -758,15 +765,26 @@ moveShots s =
                                             als
                                 in
                                 if moved.pierce then
-                                    ( { moved | hit = a.id :: moved.hit } :: keep, als2, AlienHurt p :: es )
+                                    ( ( { moved | hit = a.id :: moved.hit } :: keep, als2, AlienHurt p :: es ), dmg )
 
                                 else
-                                    ( keep, als2, AlienHurt p :: es )
+                                    ( ( keep, als2, AlienHurt p :: es ), dmg )
                 )
-                ( [], s.aliens, [] )
+                ( ( [], s.aliens, [] ), 0 )
                 s.shots
+
+        boss =
+            s.boss
+                |> Maybe.map
+                    (\b ->
+                        if bossDamage > 0 then
+                            { b | hp = b.hp - bossDamage, flash = 4 }
+
+                        else
+                            b
+                    )
     in
-    ( { s | shots = List.reverse shots, aliens = aliens }, evs )
+    ( { s | shots = List.reverse shots, aliens = aliens, boss = boss }, evs )
 
 
 hitAlien : GameState -> Shot -> List Alien -> Maybe Alien
@@ -791,19 +809,19 @@ hitAlien s shot aliens =
         |> List.head
 
 
-home : GameState -> List Alien -> Shot -> Shot
+home : GameState -> List Vec -> Shot -> Shot
 home s targets shot =
-    case targets |> List.sortBy (\a -> Vec.dist a.pos shot.pos) |> List.head of
+    case targets |> List.sortBy (\p -> Vec.dist p shot.pos) |> List.head of
         Nothing ->
             shot
 
-        Just a ->
+        Just target ->
             let
                 current =
                     Vec.angleOf shot.vel
 
                 wanted =
-                    Vec.angleOf (Vec.sub a.pos shot.pos)
+                    Vec.angleOf (Vec.sub target shot.pos)
 
                 turn =
                     clampF -s.content.hero.homingTurn s.content.hero.homingTurn (Vec.angleDiff current wanted)
@@ -856,7 +874,7 @@ hurtHero s =
     if h.safeFor > 0 then
         quiet { s | hero = { h | safeFor = h.safeFor - 1 } }
 
-    else if s.debug.invincible || not (byBullet || byTouch) then
+    else if s.debug.invincible || not (byBullet || byTouch || byTrain s) then
         quiet s
 
     else
@@ -937,6 +955,7 @@ respawn s =
         , cleared = passed
         , drunk = s.checkpoint.drunk
         , phase = Playing
+        , boss = Nothing
     }
 
 
@@ -994,8 +1013,11 @@ rescue s =
         r =
             s.content.stage.rescue
 
+        bossBeaten =
+            s.content.stage.boss == Nothing || s.bossDone
+
         allDone =
-            Set.size s.cleared == List.length s.content.stage.waves && List.isEmpty s.aliens
+            Set.size s.cleared == List.length s.content.stage.waves && List.isEmpty s.aliens && bossBeaten
     in
     case s.phase of
         Playing ->
@@ -1018,3 +1040,185 @@ rescue s =
 
         _ ->
             quiet s
+
+
+
+-- THE TRAIN
+
+
+updateBoss : GameState -> Out
+updateBoss s =
+    case ( s.content.stage.boss, s.boss ) of
+        ( Nothing, _ ) ->
+            quiet s
+
+        ( Just spec, Nothing ) ->
+            if not s.bossDone && s.camY <= spec.at then
+                ( { s
+                    | boss = Just { hp = spec.hp, x = -spec.length - 20, mode = State.Warning State.Racing, timer = spec.warnSteps, fireIn = spec.fire.every, flash = 0 }
+                    , lock = Just s.camY
+                  }
+                , [ TrainHorn ]
+                )
+
+            else
+                quiet s
+
+        ( Just spec, Just b0 ) ->
+            let
+                b =
+                    { b0 | flash = max 0 (b0.flash - 1) }
+
+                offRight =
+                    b.x > viewW + 20
+
+                start =
+                    -spec.length - 20
+
+                set b2 =
+                    { s | boss = Just b2 }
+            in
+            if b.hp <= 0 && b.mode /= State.Stunned then
+                ( { s | boss = Just { b | mode = State.Stunned, hp = 0 }, bossDone = True, bullets = [], aliens = [] }
+                , [ BossStunned { x = b.x + spec.length / 2, y = spec.trackY } ]
+                )
+
+            else
+                case b.mode of
+                    State.Warning next ->
+                        if b.timer <= 1 then
+                            quiet (set { b | mode = next, x = start })
+
+                        else
+                            quiet (set { b | timer = b.timer - 1 })
+
+                    State.Racing ->
+                        if offRight then
+                            ( set { b | mode = State.Warning State.Arriving, timer = spec.warnSteps }, [ TrainHorn ] )
+
+                        else
+                            quiet (set { b | x = b.x + spec.raceSpeed / 60 })
+
+                    State.Arriving ->
+                        if b.x >= -0.5 then
+                            quiet (set { b | x = 0, mode = State.Stopped, timer = spec.stopSteps, fireIn = spec.fire.every // 2 })
+
+                        else
+                            quiet (set { b | x = b.x + max 0.8 (-b.x * 0.05) })
+
+                    State.Stopped ->
+                        if b.timer <= 0 then
+                            quiet (set { b | mode = State.Leaving })
+
+                        else if b.fireIn <= 1 then
+                            let
+                                bullets =
+                                    doorFans s spec b |> List.take (s.content.stage.bulletCap - List.length s.bullets)
+                            in
+                            ( { s | boss = Just { b | timer = b.timer - 1, fireIn = spec.fire.every }, bullets = s.bullets ++ bullets }
+                            , if List.isEmpty bullets then
+                                []
+
+                              else
+                                [ AlienShot { x = b.x + spec.length / 2, y = spec.trackY } ]
+                            )
+
+                        else
+                            quiet (set { b | timer = b.timer - 1, fireIn = b.fireIn - 1 })
+
+                    State.Leaving ->
+                        if offRight then
+                            ( set { b | mode = State.Warning State.Racing, timer = spec.warnSteps }, [ TrainHorn ] )
+
+                        else
+                            quiet (set { b | x = b.x + 0.8 + b.x * 0.05 })
+
+                    State.Stunned ->
+                        quiet s
+
+
+doorFans : GameState -> Content.BossSpec -> State.Boss -> List Bullet
+doorFans s spec b =
+    let
+        f =
+            spec.fire
+
+        speed =
+            f.speed * slowFactor s / 60
+    in
+    spec.doors
+        |> List.map (\d -> { x = b.x + d, y = spec.trackY + spec.height / 2 + 2 })
+        |> List.filter (\p -> onScreen s p && Vec.dist p s.hero.pos > 24)
+        |> List.concatMap
+            (\p ->
+                let
+                    aim =
+                        Vec.angleOf (Vec.sub s.hero.pos p)
+                in
+                List.range 0 (f.count - 1)
+                    |> List.map (\i -> { pos = p, vel = Vec.fromAngle (aim + (toFloat i - toFloat (f.count - 1) / 2) * f.spread) speed })
+            )
+
+
+{-| The train is dangerous and can be hurt while it is on the tracks in view. -}
+activeBoss : GameState -> Maybe ( Content.BossSpec, State.Boss )
+activeBoss s =
+    case ( s.content.stage.boss, s.boss ) of
+        ( Just spec, Just b ) ->
+            case b.mode of
+                State.Warning _ ->
+                    Nothing
+
+                State.Stunned ->
+                    Nothing
+
+                _ ->
+                    if b.x + spec.length > 4 && b.x < viewW - 4 then
+                        Just ( spec, b )
+
+                    else
+                        Nothing
+
+        _ ->
+            Nothing
+
+
+trainBox : Content.BossSpec -> State.Boss -> Box
+trainBox spec b =
+    { x = b.x, y = spec.trackY - spec.height / 2, w = spec.length, h = spec.height }
+
+
+hitsBoss : GameState -> Vec -> Bool
+hitsBoss s p =
+    case activeBoss s of
+        Just ( spec, b ) ->
+            overlaps (trainBox spec b) { x = p.x, y = p.y, w = 1, h = 1 }
+
+        Nothing ->
+            False
+
+
+byTrain : GameState -> Bool
+byTrain s =
+    case activeBoss s of
+        Just ( spec, b ) ->
+            overlaps (trainBox spec b) { x = s.hero.pos.x - 4, y = s.hero.pos.y - 4, w = 8, h = 14 }
+
+        Nothing ->
+            False
+
+
+{-| The nearest point of the train to aim at, if it can be hurt. -}
+bossPoint : GameState -> Vec -> Maybe Vec
+bossPoint s from =
+    activeBoss s
+        |> Maybe.map
+            (\( spec, b ) ->
+                { x = clampF (max (b.x + 6) 6) (min (b.x + spec.length - 6) (viewW - 6)) from.x, y = spec.trackY }
+            )
+
+
+targetPoints : GameState -> Vec -> List Vec
+targetPoints s from =
+    (s.aliens |> List.filter (targetable s) |> List.map .pos)
+        ++ (bossPoint s from |> Maybe.map List.singleton |> Maybe.withDefault [])

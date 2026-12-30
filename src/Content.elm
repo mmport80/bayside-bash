@@ -2,6 +2,7 @@ module Content exposing
     ( AlienKind(..)
     , AlienRules
     , Aliens
+    , BossSpec
     , Checkpoint
     , Content
     , Fire
@@ -127,6 +128,7 @@ type alias Stage =
     , bottles : List { x : Float, y : Float }
     , waves : List Wave
     , rescue : Rescue
+    , boss : Maybe BossSpec
     }
 
 
@@ -165,6 +167,24 @@ type alias Spawn =
 
 type alias Rescue =
     { who : String, x : Float, y : Float, to : Float }
+
+
+{-| The train: it warns, races past, then pulls in and fires fans from its doors.
+It can only be hurt while it is in view.
+-}
+type alias BossSpec =
+    { at : Float
+    , trackY : Float
+    , hp : Float
+    , length : Float
+    , height : Float
+    , raceSpeed : Float
+    , warnSteps : Int
+    , stopSteps : Int
+    , doors : List Float
+    , fire : Fire
+    , finisherSteps : Int
+    }
 
 
 rulesFor : AlienKind -> Aliens -> AlienRules
@@ -346,6 +366,23 @@ stageDecoder =
                 (D.field "y" D.float)
                 (D.field "to" D.float)
             )
+        |> optional "boss" (D.map Just bossDecoder) Nothing
+
+
+bossDecoder : Decoder BossSpec
+bossDecoder =
+    D.succeed BossSpec
+        |> field "at" D.float
+        |> field "trackY" D.float
+        |> field "hp" D.float
+        |> field "length" D.float
+        |> field "height" D.float
+        |> field "raceSpeed" D.float
+        |> field "warnSteps" D.int
+        |> field "stopSteps" D.int
+        |> field "doors" (D.list D.float)
+        |> field "fire" fireDecoder
+        |> field "finisherSteps" D.int
 
 
 solidDecoder : Decoder Solid

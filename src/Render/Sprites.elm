@@ -9,6 +9,8 @@ sheet has loaded, the scene draws plain shapes instead.
     aliens.png   24 x 24 cells. Rows: drone, walker, carrier (two frames, warning,
                  white), poof (four frames), items (bottle, bubble with J, J).
     street.png   the whole of stage 1, 192 px wide, top of the stage at the top.
+    boss.png     64 x 32 cells: engine, carriage, carriage with its doors open;
+                 the second row is the same in white.
 
 -}
 
@@ -19,6 +21,7 @@ type alias Sprites =
     { hero : Maybe Texture
     , aliens : Maybe Texture
     , street : Maybe Texture
+    , boss : Maybe Texture
     }
 
 
@@ -26,11 +29,12 @@ type Sheet
     = Hero
     | Aliens
     | Street
+    | Boss
 
 
 empty : Sprites
 empty =
-    { hero = Nothing, aliens = Nothing, street = Nothing }
+    { hero = Nothing, aliens = Nothing, street = Nothing, boss = Nothing }
 
 
 sources : (Sheet -> Maybe Texture -> msg) -> List (Texture.Source msg)
@@ -38,6 +42,7 @@ sources toMsg =
     [ Texture.loadFromImageUrl "sprites/hero.png" (toMsg Hero)
     , Texture.loadFromImageUrl "sprites/aliens.png" (toMsg Aliens)
     , Texture.loadFromImageUrl "sprites/street.png" (toMsg Street)
+    , Texture.loadFromImageUrl "sprites/boss.png" (toMsg Boss)
     ]
 
 
@@ -52,3 +57,6 @@ loaded sheet texture sprites =
 
         Street ->
             { sprites | street = texture }
+
+        Boss ->
+            { sprites | boss = texture }

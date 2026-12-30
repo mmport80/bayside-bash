@@ -138,6 +138,9 @@ one ev fx =
         Clink p ->
             burst 2 [ grey ] 0.6 0 p fx
 
+        BossStunned p ->
+            burst 30 [ alienPurple, spark, goo ] 2.4 0.03 p { fx | shake = 16 }
+
         Freeing p ->
             burst 30 [ spark, water, goo, alienPurple ] 2 0.03 p fx
 

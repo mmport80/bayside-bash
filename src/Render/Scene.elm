@@ -93,6 +93,7 @@ view sprites fx ui s =
     List.concat
         [ [ background sprites s cam ( sx, sy ) ]
         , bottles sprites s at
+        , train sprites s at
         , rescue sprites s at
         , List.concatMap (alien sprites s at) s.aliens
         , hero sprites s at
@@ -105,6 +106,7 @@ view sprites fx ui s =
           else
             []
         , hud s
+        , bossBar s
         , stick ui
         , overlay ui s
         , perf ui
@@ -607,4 +609,132 @@ perf ui =
                 :: []
 
         Nothing ->
+            []
+
+
+
+-- THE TRAIN
+
+
+train : Sprites -> GameState -> (Vec -> ( Float, Float )) -> List Renderable
+train sprites s at =
+    case ( s.content.stage.boss, s.boss ) of
+        ( Just spec, Just b ) ->
+            let
+                total =
+                    toFloat spec.finisherSteps
+
+                ( x0, wobble ) =
+                    case s.phase of
+                        Freed n ->
+                            -- J switched the points: off it rattles into the buffers
+                            ( b.x + ((total - toFloat n) / total) ^ 2 * 320, toFloat (modBy 2 (n // 3)) )
+
+                        Cleared ->
+                            ( 400, 0 )
+
+                        _ ->
+                            ( b.x, 0 )
+
+                ( x, y ) =
+                    at { x = x0, y = spec.trackY - 16 + wobble }
+
+                doorsOpen =
+                    b.mode == State.Stopped && b.fireIn <= spec.fire.warn
+
+                row =
+                    if b.flash > 0 && modBy 2 b.flash == 0 then
+                        1
+
+                    else
+                        0
+
+                car col dx =
+                    case sprites.boss of
+                        Just tex ->
+                            texture [] ( x + dx, y ) (cell 64 32 col row tex)
+
+                        Nothing ->
+                            shapes [ fill (Color.rgb255 0x2E 0x6E 0x4C) ] [ rect ( x + dx, y + 4 ) 64 24 ]
+
+                carriage =
+                    if doorsOpen then
+                        2
+
+                    else
+                        1
+
+                ( _, ty ) =
+                    at { x = 0, y = spec.trackY }
+            in
+            case b.mode of
+                State.Warning _ ->
+                    if modBy 16 b.timer < 8 then
+                        [ shapes [ fill (Color.rgb255 0xFF 0xB0 0x30) ]
+                            (List.map (\i -> rect ( 6 + toFloat i * 22, ty - 1 ) 10 2) (List.range 0 8)
+                                ++ [ rect ( 1, ty - 12 ) 4 4 ]
+                            )
+                        , shapes [ fill (Color.rgb255 0xFF 0xF4 0xC8) ] [ rect ( 2, ty - 11 ) 2 2 ]
+                        ]
+
+                    else
+                        []
+
+                _ ->
+                    [ shapes [ fill (Color.rgba 0 0 0 0.3) ] [ rect ( x + 2, y + 28 ) spec.length 2 ]
+                    , car carriage 0
+                    , car carriage 64
+                    , car 0 128
+                    ]
+                        ++ finisher sprites s spec at
+
+        _ ->
+            []
+
+
+finisher : Sprites -> GameState -> Content.BossSpec -> (Vec -> ( Float, Float )) -> List Renderable
+finisher sprites s spec at =
+    case s.phase of
+        Freed n ->
+            let
+                ( lx, ly ) =
+                    at { x = 20, y = spec.trackY + 34 }
+
+                pulled =
+                    n < spec.finisherSteps - 30
+            in
+            [ shapes [ fill (Color.rgb255 0x4A 0x50 0x60) ] [ rect ( lx - 1, ly + 6 ) 8 3 ]
+            , shapes [ fill (Color.rgb255 0xC8 0x3A 0x2A) ]
+                [ if pulled then
+                    rect ( lx + 5, ly - 2 ) 2 9
+
+                  else
+                    rect ( lx, ly - 2 ) 2 9
+                ]
+            ]
+                ++ (case sprites.aliens of
+                        Just tex ->
+                            [ texture [] ( lx - 2, ly - 12 ) (cell 24 24 2 4 tex) ]
+
+                        Nothing ->
+                            []
+                   )
+
+        _ ->
+            []
+
+
+bossBar : GameState -> List Renderable
+bossBar s =
+    case ( s.content.stage.boss, s.boss ) of
+        ( Just spec, Just b ) ->
+            if b.mode == State.Stunned then
+                []
+
+            else
+                [ shapes [ fill (Color.rgba 0 0 0 0.5) ] [ rect ( 4, 17 ) (viewW - 8) 3 ]
+                , shapes [ fill (Color.rgb255 0x9A 0x74 0xE0) ] [ rect ( 4, 17 ) ((viewW - 8) * max 0 b.hp / spec.hp) 3 ]
+                ]
+
+        _ ->
             []

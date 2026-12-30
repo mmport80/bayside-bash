@@ -97,6 +97,12 @@ cue ev =
         BulletsPopped _ ->
             []
 
+        TrainHorn ->
+            [ sfx "horn" 0 ]
+
+        BossStunned _ ->
+            [ sfx "stunned" 0, musicCue -1 ]
+
 
 {-| One of each cue per frame is plenty. -}
 dedupe : List String -> List E.Value -> List E.Value

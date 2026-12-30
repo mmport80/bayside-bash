@@ -1,5 +1,7 @@
 module Sim.State exposing
     ( Alien
+    , Boss
+    , BossMode(..)
     , Bullet
     , Debug
     , Dropped
@@ -57,6 +59,8 @@ type alias GameState =
     , stats : Stats
     , nextId : Int
     , debug : Debug
+    , boss : Maybe Boss
+    , bossDone : Bool
     }
 
 
@@ -70,6 +74,26 @@ type Phase
     | Rescue Vec
     | Freed Int
     | Cleared
+
+
+type alias Boss =
+    { hp : Float
+    , x : Float
+    , mode : BossMode
+    , timer : Int
+    , fireIn : Int
+    , flash : Int
+    }
+
+
+{-| Warning says what comes next: a race past, or pulling in to stop. -}
+type BossMode
+    = Warning BossMode
+    | Racing
+    | Arriving
+    | Stopped
+    | Leaving
+    | Stunned
 
 
 type alias Hero =
@@ -147,6 +171,8 @@ type GameEvent
     | Beamed Vec
     | Freeing Vec
     | StageCleared
+    | TrainHorn
+    | BossStunned Vec
 
 
 new : Content -> Int -> GameState
@@ -176,6 +202,8 @@ new content seed =
     , stats = { steps = 0, levelSteps = Array.repeat 5 0, knockouts = 0, drinks = 0 }
     , nextId = 1
     , debug = { aimHelp = True, stepBack = True, invincible = False }
+    , boss = Nothing
+    , bossDone = False
     }
 
 
