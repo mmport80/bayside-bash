@@ -650,6 +650,24 @@ def outline_rect(cv, x, y, w, h):
         cv.put(x + w - 1, j, INK)
 
 
+def icons(hero, aliens):
+    """Home-screen icons: a drone over him, with a few pink bullets, on the night sky."""
+    base = Canvas(32, 32, rgb("#141220"))
+    base.img.alpha_composite(aliens.img.crop((0, 0, 24, 24)), (4, -6))
+    base.img.alpha_composite(hero.img.crop((32, 0, 48, 24)), (8, 13))
+    base.px = base.img.load()
+    for bx, by in ((5, 20), (25, 17), (22, 26)):
+        base.rect(bx - 1, by - 1, 3, 3, rgb("#ff3d8b"))
+        base.put(bx, by, WHITE)
+    dest = ROOT / "public" / "icons"
+    for size, name in ((512, "icon-512.png"), (192, "icon-192.png"), (180, "apple-touch-icon.png")):
+        k = size // 32
+        big = base.img.resize((32 * k, 32 * k), Image.NEAREST)
+        out = Image.new("RGBA", (size, size), rgb("#141220"))
+        out.alpha_composite(big, ((size - 32 * k) // 2, (size - 32 * k) // 2))
+        out.save(dest / name)
+
+
 # ---------------------------------------------------------------- main
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
@@ -660,6 +678,8 @@ def main():
     hero.img.save(OUT / 'hero.png')
     aliens.img.save(OUT / 'aliens.png')
     st.img.save(OUT / 'street.png', optimize=True)
+
+    icons(hero, aliens)
 
     pw = max(hero.w, aliens.w) * 4
     prev = Image.new('RGBA', (pw, (hero.h + aliens.h) * 4 + 8), rgb('#4a4e58'))

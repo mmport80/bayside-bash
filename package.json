@@ -8,8 +8,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "elm-test",
-    "review": "elm-review"
+    "test": "node scripts/gen-test-content.mjs && elm-test",
+    "review": "elm-review",
+    "gen:test-content": "node scripts/gen-test-content.mjs"
   },
   "devDependencies": {
     "elm": "^0.19.1-6",
